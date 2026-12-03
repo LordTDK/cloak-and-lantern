@@ -78,9 +78,6 @@
   #letters { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; }
   #letters .empty { text-align:center; opacity:.8; margin-top:24px; }
   .letter { background:#f1e6c8; color:var(--ink); border-radius:10px; padding:14px 16px; border-left:6px solid var(--gold); display:flex; flex-direction:column; gap:8px; }
-  .letter.survived { border-left-color:#3f8f5a; }
-  .letter.murdered, .letter.banished { border-left-color:#a0283a; }
-  .letter.recruited { border-left-color:#6b3f8f; }
   .letter h3 { margin:0; font-size:1.15em; }
   .letter small { opacity:.7; }
   .letter .body { white-space:pre-wrap; line-height:1.5; }
@@ -1709,6 +1706,11 @@ function renderRtBar() {
       bar.appendChild(b);
     }
   }
+  if (rt && rt.status === "pleas") {
+    cnt.textContent = "";
+    bar.appendChild(hourglassNode());
+    updateHourglass();
+  }
   if (rt && rt.status === "discussion") {
     cnt.textContent = "";
     bar.appendChild(hourglassNode());
@@ -1809,10 +1811,23 @@ function hourglassNode() {
   hgNode = wrap;
   return wrap;
 }
+function hgWindow() {
+  if (rt.status === "pleas" && rt.tied && rt.plea_s) {
+    const sp = pleaSpeaker(), i = Math.max(0, rt.tied.indexOf(sp));
+    const start = new Date(rt.stage_started_at).getTime() + i * rt.plea_s * 1000;
+    const last = i === rt.tied.length - 1;
+    return { start, end: start + rt.plea_s * 1000,
+      label: nameOf(sp) + (sp === (me && me.id) ? " (you)" : "") + " is pleading" + (last ? ", then the revote" : ", then " + nameOf(rt.tied[i + 1])),
+      over: "Their time is up." };
+  }
+  return { start: new Date(rt.stage_started_at).getTime(), end: new Date(rt.stage_ends_at).getTime(),
+    label: "left to talk, then one minute to vote", over: "Time is up. The vote is opening\u2026" };
+}
 function updateHourglass() {
-  if (!hgNode || !rt) return;
-  const total = new Date(rt.stage_ends_at).getTime() - new Date(rt.stage_started_at).getTime();
-  const left = Math.max(0, msLeft(rt.stage_ends_at));
+  if (!hgNode || !rt || !["discussion", "pleas"].includes(rt.status)) return;
+  const w = hgWindow();
+  const total = w.end - w.start;
+  const left = Math.max(0, w.end - serverNow());
   const f = total > 0 ? Math.min(1, left / total) : 0;      // fraction of sand still at the top
   const topH = 78 * f;
   const ts = hgNode.querySelector("#hg-topsand");
@@ -1829,7 +1844,7 @@ function updateHourglass() {
   const time = hgNode.querySelector("#hg-time");
   time.textContent = fmtCountdown(left);
   time.classList.toggle("urgent", secs <= 10);
-  hgNode.querySelector("#hg-label").textContent = left > 0 ? "left to talk, then one minute to vote" : "Time is up. The vote is opening…";
+  hgNode.querySelector("#hg-label").textContent = left > 0 ? w.label : w.over;
 }
 
 function rtCountText() {
@@ -1840,10 +1855,7 @@ function rtCountText() {
     case "gathering": return isFinite(left) ? "The discussion starts when everyone is seated, or in " + t : "The discussion starts when everyone is seated.";
     case "discussion": return "";   // the hourglass shows the time
     case "voting": return isFinite(left) ? "Voting closes in " + t : "No time limit. The host will close the voting.";
-    case "pleas": {
-      const slotEnd = new Date(rt.stage_started_at).getTime() + (rt.tied.indexOf(pleaSpeaker()) + 1) * rt.plea_s * 1000;
-      return nameOf(pleaSpeaker()) + " has " + fmtCountdown(slotEnd - serverNow()) + " left";
-    }
+    case "pleas": return "";   // the hourglass shows each plea's time
     case "statement": return "Time left for final words: " + t;
     default: return "";
   }
@@ -1934,8 +1946,8 @@ function drawRT() {
   const sub = (rt.day > 0 ? "Day " + rt.day + " · " : "") +
     ({ voting: rt.round === 2 ? "The revote" : "Voting", revealing: "The reveal", pleas: "Pleas", statement: "Final words", final: "Final words", done: "Finished" })[rt.status];
   head.appendChild(el("small", "", sub));
-  const count = el("div", "rtcount"); count.id = "rt-count"; count.textContent = rtCountText();
-  head.appendChild(count);
+  if (rt.status === "pleas") { head.appendChild(hourglassNode()); updateHourglass(); }
+  else { const count = el("div", "rtcount"); count.id = "rt-count"; count.textContent = rtCountText(); head.appendChild(count); }
   box.appendChild(head);
 
   const round1 = rtVotes.filter(v => v.round === 1);
