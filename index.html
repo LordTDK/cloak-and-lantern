@@ -149,10 +149,24 @@
   .letter.role { align-items:center; text-align:center; }
   .letter.role h3 { font-size:1.5em; letter-spacing:.03em; }
   .letter.role .body { text-align:left; }
-  .rolecard { width:min(240px, 70%); height:auto; filter:drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
-  @keyframes cardin { 0% { opacity:0; transform:scale(.6) rotateY(90deg); } 60% { opacity:1; transform:scale(1.05) rotateY(0); } 100% { transform:scale(1); } }
-  .rolecard.reveal { animation:cardin 1.1s ease-out both; }
-  @media (prefers-reduced-motion: reduce) { .rolecard.reveal { animation:none; } }
+  /* Coin reveal: a two-faced coin that spins fast, slows and settles on the true face */
+  .coin3d { width:min(240px, 70%); aspect-ratio:1; perspective:900px; position:relative; margin-bottom:18px; }
+  .coin { position:absolute; inset:0; transform-style:preserve-3d; }
+  .coin .face { position:absolute; inset:0; width:100%; height:100%; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:50%; }
+  .coin .face.back { transform:rotateY(180deg); }
+  .coin3d::after { content:""; position:absolute; left:12%; right:12%; bottom:-8%; height:8%; border-radius:50%; background:rgba(0,0,0,.35); filter:blur(6px); z-index:-1; }
+  @keyframes coinspin { from { transform:rotateY(0deg); } to { transform:rotateY(4320deg); } }
+  @keyframes coinlift { 0% { transform:translateY(0) scale(.85); } 8% { transform:translateY(-14px) scale(1); } 85% { transform:translateY(-6px) scale(1); } 100% { transform:translateY(0) scale(1); } }
+  @keyframes coinland { 0% { box-shadow:0 0 0 0 rgba(255,200,110,0); } 30% { box-shadow:0 0 40px 14px rgba(255,200,110,.65); } 100% { box-shadow:0 0 0 0 rgba(255,200,110,0); } }
+  @keyframes latein { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  .coin3d.spinning { animation:coinlift var(--spin) ease-out both; }
+  .coin3d.spinning .coin { animation:coinspin var(--spin) cubic-bezier(.12,.62,.22,1) both; }
+  .coin3d.spinning .coin .face.front { animation:coinland 1.4s ease-out var(--spin) both; }
+  .late { opacity:0; animation:latein .8s ease-out both; }
+  @media (prefers-reduced-motion: reduce) {
+    .coin3d.spinning, .coin3d.spinning .coin, .coin3d.spinning .coin .face.front { animation:none; }
+    .late { animation-duration:.4s; }
+  }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before { content:""; width:12px; height:12px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #ffe08a, #b07d1e); box-shadow:0 0 4px rgba(217,164,65,.7); }
@@ -343,7 +357,8 @@ let userId = null, me = null, game = null, rooms = [], players = {}, current = n
 let seen = new Set(), unread = new Set();
 let chatStarted = false, missed = 0, actx = null;
 let letters = [], lettersUnread = 0, viewingLetters = false, roomMembers = {}, hostOnly = false, skew = 0, advancing = false;
-let justOpened = null;
+const SPIN_MS = 8000;
+const reveals = {};   // letter id -> time its reveal started (so a re-render mid-spin carries on smoothly)
 let mission = null, myTask = null, viewingMission = false, answering = false, shownGold = null;
 
 function fail(e) { $("err").textContent = (e && e.message) ? e.message : String(e); }
@@ -1064,11 +1079,12 @@ function renderLetters() {
       if (l.kind === "role") {
         const traitor = /traitor/i.test(l.title);
         c.classList.add("role", traitor ? "traitor" : "faithful");
-        const card = document.createElement("img");
-        card.className = "rolecard" + (justOpened === l.id ? " reveal" : "");
-        card.src = traitor ? "card-traitor.webp" : "card-faithful.webp";
-        card.alt = traitor ? "The cloak of a Traitor" : "The lantern of the Faithful";
-        c.appendChild(card); c.appendChild(h); c.appendChild(sm); c.appendChild(body);
+        const coin = buildCoin(
+          traitor ? "card-traitor.webp" : "card-faithful.webp",
+          traitor ? "card-faithful.webp" : "card-traitor.webp",
+          traitor ? "The cloak of a Traitor" : "The lantern of the Faithful",
+          l.id, [h, sm, body]);
+        c.appendChild(coin); c.appendChild(h); c.appendChild(sm); c.appendChild(body);
       } else {
         const top = document.createElement("div"); top.className = "ltop";
         const si = document.createElement("img"); si.src = LOGOS.seal; si.alt = "";
@@ -1161,9 +1177,50 @@ async function openLetter(id, envEl) {
     renderLetters();
     return alert(error.message);
   }
-  justOpened = id;
+  reveals[id] = Date.now();
+  setTimeout(() => playLanding(), reducedMotion() ? 0 : SPIN_MS);
   await loadLetters();
-  setTimeout(() => { if (justOpened === id) justOpened = null; }, 2000);
+}
+
+/* A two-faced coin. "front" is the true face it lands on; "back" is what flickers past while it spins.
+   Pass the elements that should only appear once it has landed as "after".
+   Reused later for murder and recruitment letters. */
+function buildCoin(front, back, alt, revealId, after) {
+  const wrap = document.createElement("div"); wrap.className = "coin3d";
+  const coin = document.createElement("div"); coin.className = "coin";
+  const f = document.createElement("img"); f.className = "face front"; f.src = front; f.alt = alt;
+  const b = document.createElement("img"); b.className = "face back"; b.src = back; b.alt = "";
+  coin.appendChild(f); coin.appendChild(b); wrap.appendChild(coin);
+  const started = reveals[revealId];
+  const spin = reducedMotion() ? 0 : SPIN_MS;
+  const elapsed = started ? Date.now() - started : Infinity;
+  if (elapsed < spin + 1500) {
+    wrap.classList.add("spinning");
+    wrap.style.setProperty("--spin", spin + "ms");
+    // a negative delay lets a re-drawn coin pick up exactly where the old one was
+    [wrap, coin].forEach(e => e.style.animationDelay = -elapsed + "ms");
+    f.style.animationDelay = (spin - elapsed) + "ms";
+    (after || []).forEach((e, i) => {
+      e.classList.add("late");
+      e.style.animationDelay = Math.max(0, spin - elapsed) + 300 + i * 250 + "ms";
+    });
+  }
+  return wrap;
+}
+
+function playLanding() {
+  try {
+    unlockAudio();
+    const t = actx.currentTime;
+    [196, 293.66, 392].forEach((hz, i) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = "sine"; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12 / (i + 1), t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 2.3);
+    });
+  } catch (e) {}
 }
 
 function updateDealBar() {
