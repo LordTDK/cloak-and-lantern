@@ -273,6 +273,14 @@
   #rtbar .rtb-top { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:baseline; }
   #rtbar b { color:var(--gold); font-weight:normal; letter-spacing:.04em; }
   #rtbar button { align-self:flex-start; min-height:36px; padding:6px 12px; }
+  /* Choosing how the game runs */
+  .modepick { border:1px solid rgba(217,164,65,.5); border-radius:8px; padding:8px 10px; margin:0; display:flex; flex-direction:column; gap:8px; }
+  .modepick legend { color:var(--gold); padding:0 4px; font-size:.95em; }
+  .modeopt { display:flex; gap:10px; align-items:flex-start; cursor:pointer; padding:6px; border-radius:6px; }
+  .modeopt:has(input:checked) { background:rgba(217,164,65,.12); }
+  .modeopt input { min-height:0; width:20px; height:20px; margin-top:2px; flex:none; accent-color:var(--gold); }
+  .modeopt span { display:flex; flex-direction:column; gap:2px; }
+  .modeopt small { opacity:.85; line-height:1.35; }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
@@ -316,6 +324,15 @@
     <h2>Start a new game</h2>
     <input id="cg-name" placeholder="Game name">
     <input id="cg-me" placeholder="Your display name" maxlength="24">
+    <fieldset class="modepick">
+      <legend>How should the game run?</legend>
+      <label class="modeopt"><input type="radio" name="cg-mode" value="host" checked>
+        <span><b>Host-led</b><small>No clocks. You move the game on from the open day to the round table to the night, once everyone is ready. Best for playing together in one sitting.</small></span></label>
+      <label class="modeopt"><input type="radio" name="cg-mode" value="real">
+        <span><b>Real-time clock</b><small>Plays over several days: letters at 9am, round table at 8pm, the Traitors strike after 10pm.</small></span></label>
+      <label class="modeopt" id="cg-fastopt" style="display:none"><input type="radio" name="cg-mode" value="fast">
+        <span><b>Fast test</b><small>Testing only: each day lasts about eight minutes.</small></span></label>
+    </fieldset>
     <button onclick="createGame()">Create game</button>
   </div>
   <div class="card">
@@ -566,7 +583,7 @@ async function start() {
     data = r.data;
   }
   userId = data.session.user.id;
-  db.rpc("test_tools_enabled").then(({ data }) => { testTools = data === true; updateTestUI(); });
+  db.rpc("test_tools_enabled").then(({ data }) => { testTools = data === true; updateTestUI(); $("cg-fastopt").style.display = testTools ? "" : "none"; });
   const { data: mine, error } = await db.from("players").select("*").eq("user_id", userId).limit(1);
   if (error) return fail(error);
   if (mine.length) enterGame(mine[0]);
@@ -575,7 +592,8 @@ async function start() {
 
 async function createGame() {
   $("err").textContent = "";
-  const { error } = await db.rpc("create_game", { p_name: $("cg-name").value, p_display_name: $("cg-me").value });
+  const pick = document.querySelector('input[name="cg-mode"]:checked');
+  const { error } = await db.rpc("create_game", { p_name: $("cg-name").value, p_display_name: $("cg-me").value, p_mode: pick ? pick.value : "host" });
   if (error) return fail(error);
   start();
 }
@@ -728,6 +746,7 @@ function updateClockUI() {
   const host = !!game && game.host_id === userId;
   const active = !!game && game.status === "active";
   $("clockbar").style.display = (host && active && game.clock_mode === "off" && !hostOnly) ? "flex" : "none";
+  if (game && game.planned_mode && game.clock_mode === "off") { $("cb-mode").value = game.planned_mode; $("hc-mode").value = game.planned_mode; }
   $("skipbtn").style.display = (host && active && game.clock_mode === "fast") ? "" : "none";
   $("stopbtn").style.display = (host && active && game.clock_mode !== "off") ? "" : "none";
 }
@@ -908,7 +927,7 @@ function renderLobby() {
   $("lb-code").textContent = game.join_code;
   $("lb-count").textContent = list.length === 1 ? "1 player has joined" : list.length + " players have joined";
   renderCandles(list);
-  $("lb-length").textContent = list.length >= 2 ? lengthText(list.length) : "";
+  $("lb-length").textContent = (modeText(game.planned_mode) + (list.length >= 2 ? " " + lengthText(list.length, game.planned_mode) : "")).trim();
   const iAmHost = game.host_id === userId;
   $("lb-host").style.display = iAmHost ? "flex" : "none";
   $("lb-wait").style.display = iAmHost ? "none" : "block";
@@ -2128,10 +2147,16 @@ function daysForPlayers(n) {
   for (let g = 0; g < 60; g++) { if (a <= ENDGAME_AT) return d; a -= 1; a -= 1; d += 1; }
   return d;
 }
-function lengthText(n) {
+function lengthText(n, mode) {
   const d = daysForPlayers(n);
+  if (mode === "host") return "With " + n + " players, expect about " + d + " round table" + (d === 1 ? "" : "s") + ".";
   return "With " + n + " players, a game lasts about " + d + (d === 1 ? " day" : " days") +
     ". Each day one player is banished and one is murdered, until " + ENDGAME_AT + " or fewer remain for the final round table.";
+}
+function modeText(mode) {
+  return mode === "host" ? "Host-led game: no clocks, the host moves things on."
+    : mode === "real" ? "Real-time game: letters at 9am, round table at 8pm."
+    : mode === "fast" ? "Fast test game." : "";
 }
 async function loadForecast() {
   if (!game || game.status !== "active") { forecast = null; renderForecast(); return; }
@@ -2146,7 +2171,7 @@ function fmtLong(ms) {
   return (h > 0 ? h + "h " : "") + m + "m " + String(s).padStart(2, "0") + "s";
 }
 function forecastText() {
-  if (!forecast || forecast.mode === "host") return "";
+  if (!forecast) return "";
   if (!forecast.end_at) {
     const n = forecast.round_tables_left;
     return "\u231B About " + n + " round table" + (n === 1 ? "" : "s") + " to go (" + forecast.alive + " players left).";

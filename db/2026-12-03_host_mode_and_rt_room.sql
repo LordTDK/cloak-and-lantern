@@ -251,3 +251,8 @@ select _rt_room(id) from games where status = 'active' and roles_dealt;
 -- ===== part 3 (host-led mode, advancing, test tools) =====
 -- see the live definitions of: start_clock, _host_ready, stage_status, advance_stage, _host_advance, _night_deliver (offer deadline),
 -- game_forecast (none in host mode), test_skip / test_bots_act / test_bots_auto / _test_hint (round table room, seating).
+
+-- ===== part 4 (game mode chosen on the create screen) =====
+-- alter table games add column planned_mode text check (planned_mode in ('host','real','fast'));
+-- create_game(p_name, p_display_name, p_mode): records the chosen mode ('fast' only while test tools are on).
+-- start_game: a host-led game goes straight into clock_mode 'host', day 1, when it starts.
