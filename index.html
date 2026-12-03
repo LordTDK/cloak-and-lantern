@@ -133,6 +133,8 @@
   #clockline.phase-day { border-left:5px solid var(--gold); }
   #clockline.phase-roundtable { border-left:5px solid #c0392b; }
   #clockline.phase-night { border-left:5px solid #6f86a8; background:#0a121c; }
+  #clockline.phase-dawn { border-left:5px solid #b9a0cc; background:#15111d; }
+  .gone { text-decoration:line-through; color:#8d948f !important; }
   #clockbar { display:none; flex-direction:column; gap:8px; padding:10px 12px; border-bottom:1px solid var(--gold); background:var(--panel); font-size:.9em; }
   .m.host { align-self:stretch; max-width:100%; background:rgba(11,26,18,.78); color:var(--cream); border:1px solid var(--gold); }
   .m.host b { color:var(--gold); letter-spacing:.25em; font-size:.7em; opacity:1; }
@@ -240,6 +242,16 @@
   #tp-out { font-size:.9em; color:#d9ccff; min-height:1.2em; }
   .tp-role { font-size:.9em; padding:2px 0; }
   .tp-role.traitor { color:#ff8a7a; } .tp-role.gone { opacity:.5; text-decoration:line-through; }
+  /* Night: the victim picker in the Traitors' Room */
+  #murder { display:none; flex-direction:column; gap:8px; padding:10px 12px; background:#1a0c0e; border-bottom:1px solid #a0283a; max-height:45%; overflow:auto; }
+  #murder b { color:#ff8a7a; font-weight:normal; letter-spacing:.04em; }
+  #murder.decided { background:#24090c; }
+  .mpicks { display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:6px; }
+  .mpick { background:transparent; color:var(--cream); border-color:#a0283a; display:flex; flex-direction:column; align-items:center; gap:2px; min-height:44px; padding:6px; }
+  .mpick small { color:#ff8a7a; font-size:.75em; }
+  .mpick.sel { background:#a0283a; color:#fff; box-shadow:0 0 12px rgba(160,40,58,.6); }
+  .mpick.sel small { color:#ffd6cf; }
+  .tp-peek { white-space:pre-wrap; font-size:.8em; color:#d9ccff; margin:0; font-family:inherit; }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
@@ -391,7 +403,7 @@
       <button onclick="startClock()">Start the clock</button>
     </div>
     <div id="dealbar"><span>Has everyone had a chance to talk? Send out the sealed letters that tell each player whether they are Faithful or a Traitor.</span><button onclick="dealRoles()">Send the letters</button></div>
-    <div id="outbar">You are out of the game. You can still read what happens, but you can no longer chat, vote or create rooms.</div>
+    <div id="outbar">&#x1F47B; You are a ghost. You can watch everything that happens in the castle, but you can no longer speak, vote or take part.</div>
     <div id="roster">
       <h3>In this room</h3>
       <div id="ro-members"></div>
@@ -402,6 +414,7 @@
         <button onclick="addToRoom()">Add ticked people to this room</button>
       </div>
     </div>
+    <div id="murder"></div>
     <div id="msgs"></div>
     <div id="letters"></div>
     <div id="mission"></div>
@@ -426,7 +439,8 @@ const BASE_TITLE = "Cloak and Lantern";
 const PHASES = {
   day: { name: "Open day", next: "Round table opens in" },
   roundtable: { name: "Round table", next: "Night falls in" },
-  night: { name: "Night", next: "Dawn in" }
+  night: { name: "Night", next: "Dawn in" },
+  dawn: { name: "Dawn", next: "The letters arrive in" }
 };
 const LOGOS = { emblem: "emblem.webp", mark: "emblem.webp", seal: "seal.webp" };
 
@@ -551,6 +565,7 @@ async function resetClient() {
   letters = []; lettersUnread = 0; viewingLetters = false; roomMembers = {};
   mission = null; myTask = null; viewingMission = false; shownGold = null;
   rt = null; rtVotes = []; viewingRT = false; fwSaved = null; fwDraft = null; stmtDraft = null;
+  myRole = null; night = null; murderVotes = [];
   $("goldchip").style.display = "none";
   document.title = BASE_TITLE;
   $("msgs").innerHTML = "";
@@ -609,7 +624,9 @@ function lockReason(room) {
     return "";
   }
   if (!clockOn() || !room) return "";
-  if (game.phase === "night") return "All rooms are closed until dawn.";
+  if (game.phase === "dawn") return "The castle is silent until the morning letters arrive.";
+  if (room.kind === "traitors") return game.phase === "night" ? "" : "The Traitors\u2019 Room only opens at night.";
+  if (game.phase === "night") return "All rooms are closed until morning.";
   if (game.phase === "roundtable" && room.kind !== "hall") return "Private rooms are closed during the round table. Use the Hall.";
   return "";
 }
@@ -828,6 +845,7 @@ async function beginChat() {
   loadLetters();
   loadMission();
   loadRT();
+  loadNight();
   updateGold();
   updateClockUI();
   tickClock();
@@ -894,6 +912,10 @@ async function startGame() {
 
 function onGameUpdate(g) {
   const phaseChanged = !!game && (game.phase !== g.phase || game.clock_mode !== g.clock_mode);
+  if (phaseChanged && g.phase === "night" && myRole === "traitor" && me && me.alive && !hostOnly) {
+    alertUser("The Traitors\u2019 Room is open", "Night has fallen. Choose tonight\u2019s victim.", "night");
+  }
+  if (phaseChanged) setTimeout(loadNight, 800);
   game = g;
   updateDealBar();
   updateHostUI();
@@ -957,6 +979,7 @@ async function loadRooms() {
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
   updatePeopleBtn();
+  renderMurder();
 }
 
 async function openRoom(id) {
@@ -981,6 +1004,7 @@ function addMessage(m) {
   d.className = "m" + (m.is_system ? " host" : (m.player_id === me.id ? " mine" : ""));
   const n = document.createElement("b");
   n.textContent = m.is_system ? "THE HOST" : (players[m.player_id] ? players[m.player_id].display_name : "Unknown");
+  if (!m.is_system && players[m.player_id] && !players[m.player_id].alive) n.classList.add("gone");
   const t = document.createElement("span");
   t.textContent = m.body;
   d.appendChild(n); d.appendChild(t);
@@ -1039,6 +1063,9 @@ function subscribe() {
       onRTChange(p.new, p.eventType);
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "votes" }, () => loadRT())
+    .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => loadNight())
+    .on("postgres_changes", { event: "*", schema: "public", table: "murder_votes" }, () => loadNight())
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "room_members" }, () => loadRooms())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
       loadPlayers().then(() => {
         if (me && players[me.id]) { me = players[me.id]; showPane(curPane()); updateHostUI(); }
@@ -1059,6 +1086,7 @@ function otherNames(r) {
 function roomLabel(r) {
   if (!r) return "";
   if (r.kind === "hall") return "The Hall";
+  if (r.kind === "traitors") return "\u{1F5E1} Traitors\u2019 Room";
   if (r.name && r.name !== "Private room") return r.name;
   const n = otherNames(r);
   if (!n.length) return "Just you";
@@ -1099,12 +1127,15 @@ function renderRoster() {
       c.type = "checkbox"; c.value = p.id;
       l.appendChild(c);
     }
-    l.appendChild(document.createTextNode(p.display_name + (p.id === me.id ? " (you)" : "") + (p.alive ? "" : " (out)")));
+    const nm = el("span", p.alive ? "" : "gone", p.display_name);
+    l.appendChild(nm);
+    if (p.id === me.id) l.appendChild(document.createTextNode(" (you)"));
+    if (!p.alive) l.appendChild(el("small", "", " ghost"));
     mem.appendChild(l);
   });
   const canAct = priv && !isOut() && roomsOpen();
   $("ro-split").style.display = canAct && ids.length > 2 ? "block" : "none";
-  const others = Object.values(players).filter(p => !inRoom.has(p.id)).sort(byName);
+  const others = Object.values(players).filter(p => !inRoom.has(p.id) && p.alive).sort(byName);
   const oth = $("ro-others");
   oth.innerHTML = "";
   others.forEach(p => {
@@ -1150,6 +1181,7 @@ function showPane(name) {
   $("send").style.display = (l || mi || r || isOut()) ? "none" : "flex";
   $("mission").style.display = mi ? "flex" : "none";
   $("rt").style.display = r ? "flex" : "none";
+  renderMurder();
   $("outbar").style.display = isOut() ? "block" : "none";
   $("newroombtn").style.display = isOut() ? "none" : "";
   if (isOut()) $("newroom").style.display = "none";
@@ -1205,7 +1237,16 @@ function renderLetters() {
       const sm = document.createElement("small");
       sm.textContent = (l.day > 0 ? "Day " + l.day + " \u00b7 " : "") + new Date(l.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
       const body = document.createElement("div"); body.className = "body"; body.textContent = l.body;
-      if (l.kind === "role") {
+      if (l.kind === "survived" || l.kind === "murdered") {
+        const dead = l.kind === "murdered";
+        c.classList.add("role", dead ? "traitor" : "faithful");
+        const coin = buildCoin(
+          dead ? "card-traitor.webp" : "card-faithful.webp",
+          dead ? "card-faithful.webp" : "card-traitor.webp",
+          dead ? "The cloak of the Traitors" : "The lantern still burns",
+          l.id, [h, sm, body]);
+        c.appendChild(coin); c.appendChild(h); c.appendChild(sm); c.appendChild(body);
+      } else if (l.kind === "role") {
         const traitor = /traitor/i.test(l.title);
         c.classList.add("role", traitor ? "traitor" : "faithful");
         const coin = buildCoin(
@@ -1368,6 +1409,7 @@ async function dealRoles() {
 
 /* ---------- The Round Table ---------- */
 function nameOf(id) { return players[id] ? players[id].display_name : "Someone"; }
+function goneCls(id) { return players[id] && !players[id].alive ? "gone" : ""; }
 function serverNow() { return Date.now() + skew; }
 function msLeft(ts) { return ts ? new Date(ts).getTime() - serverNow() : Infinity; }
 
@@ -1484,9 +1526,9 @@ function revealCount() {
 function voteCard(v, fresh) {
   const c = el("div", "vcard" + (fresh ? " fresh" : ""));
   const top = el("div", "vwho");
-  top.appendChild(el("b", "", nameOf(v.voter)));
+  top.appendChild(el("b", goneCls(v.voter), nameOf(v.voter)));
   top.appendChild(el("span", "varrow", " votes for "));
-  top.appendChild(el("b", "vtarget", nameOf(v.target)));
+  top.appendChild(el("b", "vtarget " + goneCls(v.target), nameOf(v.target)));
   c.appendChild(top);
   c.appendChild(el("div", "vreason", "“" + v.reason + "”"));
   return c;
@@ -1500,7 +1542,7 @@ function tallyBox(list) {
   const box = el("div", "tally");
   rows.forEach(([id, n]) => {
     const r = el("div", "trow");
-    r.appendChild(el("span", "tname", nameOf(id)));
+    r.appendChild(el("span", "tname " + goneCls(id), nameOf(id)));
     const bar = el("span", "tbar"); const fill = el("span"); fill.style.width = (100 * n / max) + "%"; bar.appendChild(fill);
     r.appendChild(bar);
     r.appendChild(el("span", "tnum", String(n)));
@@ -1829,6 +1871,86 @@ async function showTestRoles() {
 }
 setInterval(updateTestUI, 1000);
 
+
+/* ---------- Night: the Traitors' Room and the victim ---------- */
+let myRole = null, night = null, murderVotes = [];
+async function loadNight() {
+  if (!game || !me || hostOnly) return;
+  if (!myRole && game.roles_dealt) {
+    const { data } = await db.from("player_roles").select("role").eq("player_id", me.id).limit(1);
+    myRole = data && data[0] ? data[0].role : null;
+  }
+  night = null; murderVotes = [];
+  if (myRole === "traitor" && me.alive) {
+    const { data } = await db.from("nights").select("*").eq("game_id", game.id).order("id", { ascending: false }).limit(1);
+    night = data && data[0] || null;
+    if (night) {
+      const { data: v } = await db.from("murder_votes").select("*").eq("night_id", night.id);
+      murderVotes = v || [];
+    }
+  }
+  renderMurder();
+}
+
+function traitorIds() {
+  const tr = rooms.find(r => r.kind === "traitors");
+  return tr ? (roomMembers[tr.id] || []) : [];
+}
+
+function renderMurder() {
+  const box = $("murder");
+  if (!box) return;
+  const r = currentRoom();
+  const show = !!r && r.kind === "traitors" && !viewingLetters && !viewingMission && !viewingRT;
+  box.style.display = show ? "flex" : "none";
+  if (!show) return;
+  box.innerHTML = "";
+  if (!me || !me.alive || myRole !== "traitor") { box.appendChild(el("small", "", "Only living Traitors may take part in this room.")); return; }
+  if (!clockOn()) { box.appendChild(el("small", "", "Choosing a victim needs the daily clock running. With the clock off, this room is just for talking.")); return; }
+  const active = night && night.status !== "delivered";
+  if (!active || game.phase !== "night" && night.status === "choosing") {
+    box.appendChild(el("b", "", "The victim is chosen here at night"));
+    box.appendChild(el("small", "", "When night falls at 10pm, this room opens and you and your fellow Traitors choose who will not see the morning."));
+    return;
+  }
+  if (night.status === "decided") {
+    box.classList.add("decided");
+    box.appendChild(el("b", "", "It is decided"));
+    box.appendChild(el("span", "", (night.victim ? nameOf(night.victim) : "Nobody") + " will not see the morning. The castle will learn of it when the letters arrive at 9am."));
+    return;
+  }
+  box.classList.remove("decided");
+  const traitors = traitorIds();
+  box.appendChild(el("b", "", "Choose tonight\u2019s victim"));
+  const picks = el("div", "mpicks");
+  const myPick = (murderVotes.find(v => v.traitor === me.id) || {}).target;
+  Object.values(players).filter(p => p.alive && !traitors.includes(p.id))
+    .sort((a, b) => a.display_name.localeCompare(b.display_name)).forEach(p => {
+      const who = murderVotes.filter(v => v.target === p.id).map(v => nameOf(v.traitor));
+      const b = el("button", "mpick" + (myPick === p.id ? " sel" : ""));
+      b.type = "button";
+      b.appendChild(el("span", "", p.display_name));
+      if (who.length) b.appendChild(el("small", "", who.join(", ")));
+      b.onclick = async () => {
+        const { error } = await db.rpc("nominate_victim", { p_game: game.id, p_target: p.id });
+        if (error) alert(error.message);
+        loadNight();
+      };
+      picks.appendChild(b);
+    });
+  box.appendChild(picks);
+  const chosen = new Set(murderVotes.filter(v => traitors.includes(v.traitor)).map(v => v.traitor)).size;
+  box.appendChild(el("small", "", chosen + " of " + traitors.length + " Traitors have chosen. Every Traitor must pick the same name; if you cannot agree by 7am, fate will choose from your picks."));
+}
+
+async function peekTraitors() {
+  const { data, error } = await db.rpc("test_peek_traitors", { p_game: game.id });
+  const box = $("tp-roles");
+  box.innerHTML = "";
+  const pre = el("pre", "tp-peek", error ? error.message : data);
+  box.appendChild(pre);
+}
+
 /* ---------- The gold pot ---------- */
 function updateGold() {
   const chip = $("goldchip");
@@ -2034,6 +2156,7 @@ start();
     <button type="button" onclick="testCall('test_skip')">Skip to the next stage</button>
     <button type="button" class="ghost" onclick="testCall('test_bots_chat')">A bot speaks in the Hall</button>
     <button type="button" class="ghost" onclick="showTestRoles()">Show everyone&rsquo;s role</button>
+    <button type="button" class="ghost" onclick="peekTraitors()">Peek into the Traitors&rsquo; Room</button>
     <div id="tp-roles"></div>
   </div>
   <div id="tp-out" aria-live="polite"></div>
