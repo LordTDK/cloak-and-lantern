@@ -291,6 +291,34 @@
   .goldchip.up { animation:goldup .9s ease-out; }
   #mission { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; align-items:center; }
   #mission > * { width:100%; max-width:520px; }
+  #watch { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; align-items:center;
+    background:radial-gradient(ellipse at top, rgba(40,48,90,.55), rgba(5,6,14,.9) 70%); }
+  #watch > * { width:100%; max-width:520px; }
+  #watch .mcard { border-color:#6c78b8; background:rgba(14,16,32,.92); }
+  #watch h3 { color:#c9d2ff; }
+  .wpick { background:transparent; color:var(--cream); border-color:#6c78b8; min-height:44px; padding:6px; }
+  .wpick.sel { background:#3d4a8c; color:#fff; box-shadow:0 0 12px rgba(108,120,184,.6); }
+  #w-note { width:100%; min-height:70px; resize:vertical; font:inherit; }
+  .wsealed { font-style:italic; color:#c9d2ff; }
+  .vigil { display:flex; justify-content:space-around; gap:6px; padding:8px 0; }
+  .vigil button { background:transparent; border:none; padding:0; width:52px; height:92px; min-height:0; }
+  .vigil img { width:100%; height:100%; object-fit:contain; transition:filter .2s, opacity .2s; }
+  .vigil button.out img { filter:grayscale(1) brightness(.55); }
+  .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .memcard { aspect-ratio:1/1; min-height:0; padding:0; border:1px solid var(--gold); border-radius:8px;
+    background:linear-gradient(145deg, #3a2a14, #1a1208); display:flex; align-items:center; justify-content:center; }
+  .memcard img { width:78%; height:78%; object-fit:contain; display:none; }
+  .memcard::after { content:"?"; color:var(--gold); font-size:1.6em; opacity:.6; }
+  .memcard.up, .memcard.done { background:#f3e7c9; }
+  .memcard.up img, .memcard.done img { display:block; }
+  .memcard.up::after, .memcard.done::after { content:none; }
+  .memcard.done { opacity:.55; border-color:#5a9a5a; }
+  .seqrow { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .seqc { min-height:0; height:120px; padding:4px; background:rgba(0,0,0,.25); border:1px solid #6b5a3a; border-radius:10px; }
+  .seqc img { width:100%; height:100%; object-fit:contain; pointer-events:none; }
+  .seqc.lit { border-color:var(--gold); box-shadow:0 0 18px rgba(255,190,90,.7); background:rgba(255,190,90,.12); }
+  .scroll { font-size:1.6em; letter-spacing:.35em; text-align:center; color:var(--gold); font-weight:bold; padding:6px 0; word-break:break-all; }
+  .gstat { text-align:center; }
   .mcard { background:var(--panel); border:1px solid var(--gold); border-radius:10px; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
   .mcard h3 { margin:0; color:var(--gold); font-weight:normal; font-size:1.2em; }
   .mcard p { margin:0; line-height:1.5; }
@@ -391,6 +419,13 @@
   <div class="card" id="hc-mcard" style="display:none">
     <h2 id="hc-gold" class="goldicon"></h2>
     <small id="hc-mission"></small>
+    <select id="hc-mkind" aria-label="Mission type">
+      <option value="surprise">Surprise me</option>
+      <option value="riddles">The Riddles of the Lantern Hall</option>
+      <option value="memory">The Treasury Match (memory)</option>
+      <option value="sequence">The Candle Sequence (follow the pattern)</option>
+      <option value="anagram">The Scrambled Scrolls (anagrams)</option>
+    </select>
     <button id="hc-mstart" onclick="startMission()">Start today's mission</button>
     <button id="hc-mend" class="ghost" onclick="endMission()">End the mission now</button>
   </div>
@@ -464,6 +499,7 @@
     <div id="msgs"></div>
     <div id="letters"></div>
     <div id="mission"></div>
+    <div id="watch"></div>
     <div id="rt"></div>
     <form id="send" onsubmit="sendMsg(event)">
       <input id="text" placeholder="Say something..." maxlength="1000" autocomplete="off">
@@ -500,6 +536,7 @@ const rtDraft = {};      // per round table + round: { target, reason }
 const SPIN_MS = 8000;
 const reveals = {};   // letter id -> time its reveal started (so a re-render mid-spin carries on smoothly)
 let mission = null, myTask = null, viewingMission = false, answering = false, shownGold = null;
+let viewingWatch = false, watch = null, watchPick = null, watchEditing = false, watchSending = false;
 
 function fail(e) { $("err").textContent = (e && e.message) ? e.message : String(e); }
 function screen(id) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("on")); $(id).classList.add("on"); }
@@ -611,6 +648,7 @@ async function resetClient() {
   unread = new Set(); seen = new Set(); chatStarted = false; missed = 0;
   letters = []; lettersUnread = 0; viewingLetters = false; roomMembers = {};
   mission = null; myTask = null; viewingMission = false; shownGold = null;
+  viewingWatch = false; watch = null; watchPick = null; watchEditing = false; mg = null; mgNode = null;
   rt = null; rtVotes = []; viewingRT = false; fwSaved = null; fwDraft = null; stmtDraft = null;
   myRole = null; night = null; murderVotes = []; offers = [];
   $("goldchip").style.display = "none";
@@ -833,8 +871,9 @@ function renderConsole() {
   const open = !!mission && mission.status === "open";
   $("hc-mission").textContent = !mission ? "No mission has been played yet."
     : open ? mission.title + " is under way: " + mission.answered + " of " + mission.total + " have answered."
-    : "Last mission: " + mission.solved + " of " + mission.total + " riddles solved, " + mission.gold_won.toLocaleString() + " gold won.";
+    : "Last mission: " + mission.solved + " succeeded and " + (mission.total - mission.solved) + " failed, " + mission.gold_won.toLocaleString() + " gold won.";
   $("hc-mstart").style.display = open ? "none" : "block";
+  $("hc-mkind").style.display = open ? "none" : "block";
   $("hc-mstart").disabled = !canStartMission();
   $("hc-mend").style.display = open ? "block" : "none";
 }
@@ -912,6 +951,7 @@ async function beginChat() {
   loadMission();
   loadRT();
   loadNight();
+  loadWatch(true);
   loadForecast();
   loadStageStatus();
   updateGold();
@@ -981,9 +1021,11 @@ async function startGame() {
 
 function onGameUpdate(g) {
   const phaseChanged = !!game && (game.phase !== g.phase || game.clock_mode !== g.clock_mode);
-  if (phaseChanged && g.phase === "night" && myRole === "traitor" && me && me.alive && !hostOnly) {
-    alertUser("The Traitors\u2019 Room is open", "Night has fallen. Choose tonight\u2019s victim.", "night");
+  if (phaseChanged && g.phase === "night" && me && me.alive && !hostOnly && chatStarted) {
+    // Everyone gets the same alert and the same screen, so nobody can tell who the Traitors are
+    alertUser("Night has fallen", "Keep the night watch: whisper who you suspect.", "night");
   }
+  if (phaseChanged && !hostOnly && chatStarted) setTimeout(() => loadWatch(true), 700);
   if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
   else if (game && (game.clock_mode !== g.clock_mode || game.status !== g.status)) setTimeout(loadForecast, 800);
   game = g;
@@ -1032,6 +1074,14 @@ async function loadRooms() {
   mb.textContent = "⚔ Mission" + (mission && mission.status === "open" ? " (under way)" : "");
   mb.onclick = openMission;
   box.appendChild(mb);
+  if (watchOpen()) {
+    const wNew = !watch.whispered;
+    const wb = document.createElement("button");
+    wb.className = "room" + (viewingWatch ? " sel" : "") + (wNew ? " new" : "");
+    wb.textContent = "\u{1F319} Night watch" + (wNew ? " (whisper)" : "");
+    wb.onclick = openWatch;
+    box.appendChild(wb);
+  }
   const rNew = rtNeedsMe();
   const rb = document.createElement("button");
   rb.className = "room" + (viewingRT || (rtRoom() && current === rtRoom().id) ? " sel" : "") + (rNew ? " new" : "");
@@ -1045,7 +1095,7 @@ async function loadRooms() {
     b.onclick = () => openRoom(r.id);
     box.appendChild(b);
   });
-  const any = unread.size > 0 || lettersUnread > 0 || mNew || rNew;
+  const any = unread.size > 0 || lettersUnread > 0 || mNew || rNew || (watchOpen() && !watch.whispered);
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
   updatePeopleBtn();
@@ -1136,6 +1186,7 @@ function subscribe() {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "rt_presence" }, () => loadRT())
     .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "murder_votes" }, () => loadNight())
+    .on("postgres_changes", { event: "*", schema: "public", table: "night_whispers" }, () => loadWatch(false))
     .on("postgres_changes", { event: "*", schema: "public", table: "recruit_offers" }, () => { loadLetters(); myRole = null; loadNight(); })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "room_members" }, () => loadRooms())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
@@ -1173,7 +1224,7 @@ function rosterIds(r) { return (r.kind === "hall" || r.kind === "roundtable") ? 
 
 function updatePeopleBtn() {
   const r = currentRoom(), btn = $("peoplebtn");
-  if (!r || viewingLetters || viewingMission || viewingRT || r.kind === "roundtable") { btn.style.display = "none"; $("roster").style.display = "none"; return; }
+  if (!r || viewingLetters || viewingMission || viewingRT || viewingWatch || r.kind === "roundtable") { btn.style.display = "none"; $("roster").style.display = "none"; return; }
   btn.style.display = "inline-block";
   btn.textContent = "People (" + rosterIds(r).length + ")";
   if ($("roster").style.display === "flex") renderRoster();
@@ -1244,16 +1295,18 @@ async function splitRoom() {
 }
 
 /* ---------- Letters and the role delivery ---------- */
-function curPane() { return viewingLetters ? "letters" : viewingMission ? "mission" : viewingRT ? "rt" : "chat"; }
+function curPane() { return viewingLetters ? "letters" : viewingMission ? "mission" : viewingRT ? "rt" : viewingWatch ? "watch" : "chat"; }
 
 function showPane(name) {
-  const l = name === "letters", mi = name === "mission", r = name === "rt";
+  const l = name === "letters", mi = name === "mission", r = name === "rt", w = name === "watch";
   viewingLetters = l;
   viewingMission = mi;
   viewingRT = r;
-  $("msgs").style.display = (l || mi || r) ? "none" : "flex";
-  $("send").style.display = (l || mi || r || isOut()) ? "none" : "flex";
+  viewingWatch = w;
+  $("msgs").style.display = (l || mi || r || w) ? "none" : "flex";
+  $("send").style.display = (l || mi || r || w || isOut()) ? "none" : "flex";
   $("mission").style.display = mi ? "flex" : "none";
+  $("watch").style.display = w ? "flex" : "none";
   $("rt").style.display = r ? "flex" : "none";
   renderMurder();
   renderRtBar();
@@ -2084,7 +2137,7 @@ function renderMurder() {
   const box = $("murder");
   if (!box) return;
   const r = currentRoom();
-  const show = !!r && r.kind === "traitors" && !viewingLetters && !viewingMission && !viewingRT;
+  const show = !!r && r.kind === "traitors" && !viewingLetters && !viewingMission && !viewingRT && !viewingWatch;
   box.style.display = show ? "flex" : "none";
   if (!show) return;
   box.innerHTML = "";
@@ -2371,10 +2424,30 @@ function el(tag, cls, text) {
   return e;
 }
 
+const MISSION_KINDS = [
+  ["surprise", "Surprise me"],
+  ["riddles", "The Riddles of the Lantern Hall"],
+  ["memory", "The Treasury Match (memory)"],
+  ["sequence", "The Candle Sequence (follow the pattern)"],
+  ["anagram", "The Scrambled Scrolls (anagrams)"]
+];
+const TREASURES = ["candle-lit.webp", "coins.webp", "letter-ghost.webp", "letter-heart.webp", "emblem.webp", "shield.webp", "seal.webp", "envelope.webp"];
+const MISSION_BLURB = {
+  riddles: g => "Every player has been handed a riddle of their own. Each correct answer adds " + g + " gold to the pot. You only get one attempt, so think before you answer. You may ask for help in the Hall, but not everyone wants the pot to grow.",
+  memory: g => "Every player has their own table of face-down castle treasures. Match all eight pairs with no more than 8 wrong guesses and " + g + " gold goes into the pot. You get one go.",
+  sequence: g => "Four candles will light up in a pattern. Repeat it. Each round adds one more candle, and one mistake puts them all out. Reach eight and " + g + " gold goes into the pot. You get one go.",
+  anagram: g => "Every player has a scrambled castle word to put right. A correct answer adds " + g + " gold to the pot. You only get one attempt."
+};
+const TASK_TITLE = { riddles: "Your riddle", memory: "Your treasury", sequence: "Your candles", anagram: "Your scroll" };
+let mg = null, mgNode = null, mgSending = false;
+
+function missionKind() { return (mission && mission.kind) || "riddles"; }
+
 function renderMission() {
   const box = $("mission");
   const old = $("m-answer");
   const keep = old ? old.value : null, hadFocus = !!old && document.activeElement === old;
+  const oldKind = $("m-kind"), keepKind = oldKind ? oldKind.value : null;
   box.innerHTML = "";
   const host = !!game && game.host_id === userId;
 
@@ -2384,48 +2457,65 @@ function renderMission() {
     c.appendChild(el("p", "", "Each day the castle sets a mission. Every success adds gold to the pot, and the pot is shared by whoever is left at the end. Watch who helps, and who doesn't."));
     box.appendChild(c);
   } else {
+    const kind = missionKind();
     const c = el("div", "mcard");
     c.appendChild(el("h3", "", mission.title));
     c.appendChild(el("small", "", (mission.day > 0 ? "Day " + mission.day + " · " : "") + (mission.status === "open" ? "Under way" : "Finished")));
     if (mission.status === "open") {
-      c.appendChild(el("p", "", "Every player has been handed a riddle of their own. Each correct answer adds " + mission.gold_per + " gold to the pot. You only get one attempt, so think before you answer. You may ask for help in the Hall, but not everyone wants the pot to grow."));
+      c.appendChild(el("p", "", (MISSION_BLURB[kind] || MISSION_BLURB.riddles)(mission.gold_per)));
       const bar = el("div", "mprogress"), fill = el("span");
       fill.style.width = (mission.total ? Math.round(100 * mission.answered / mission.total) : 0) + "%";
       bar.appendChild(fill);
       c.appendChild(bar);
-      c.appendChild(el("small", "", mission.answered + " of " + mission.total + " players have answered"));
+      c.appendChild(el("small", "", mission.answered + " of " + mission.total + " players have finished. Only the number who succeed will ever be told, never who."));
     } else {
-      c.appendChild(el("p", "", mission.solved + " of " + mission.total + " riddles were solved, adding " + mission.gold_won.toLocaleString() + " gold to the pot."));
+      const failed = mission.total - mission.solved;
+      c.appendChild(el("p", "", mission.solved + " succeeded and " + failed + " failed, adding " + mission.gold_won.toLocaleString() + " gold to the pot. Nobody will ever be told who."));
       c.appendChild(el("div", "goldicon potline", "The pot now holds " + (game.gold || 0).toLocaleString() + " gold"));
     }
     box.appendChild(c);
 
     if (myTask) {
       const t = el("div", "mcard");
-      t.appendChild(el("h3", "", "Your riddle"));
-      t.appendChild(el("div", "riddle", myTask.prompt));
-      if (!myTask.answered_at && mission.status === "open") {
-        const why = phasesOn() && game.phase !== "day" ? "Missions can only be played during the open day." : "";
-        const inp = el("input");
-        inp.id = "m-answer"; inp.placeholder = why || "Your answer"; inp.maxLength = 100; inp.autocomplete = "off";
-        inp.disabled = !!why || isOut();
-        if (keep !== null) inp.value = keep;
-        inp.onkeydown = e => { if (e.key === "Enter") submitAnswer(); };
-        const b = el("button", "", answering ? "Sealing your answer…" : "Give my answer");
-        b.disabled = !!why || answering || isOut();
-        b.onclick = submitAnswer;
-        t.appendChild(inp); t.appendChild(b);
-        if (hadFocus) setTimeout(() => inp.focus(), 0);
-      } else if (myTask.answered_at) {
-        t.appendChild(el("p", "", "You answered: " + myTask.answer));
-        t.appendChild(el("div", "verdict " + (myTask.correct ? "right" : "wrong"),
-          myTask.correct ? "Correct. Your " + mission.gold_per + " gold has gone into the pot." : "Wrong. Nothing from you goes into the pot this time. Only you know that, for now."));
+      t.appendChild(el("h3", "", TASK_TITLE[kind] || "Your task"));
+      const open = !myTask.answered_at && mission.status === "open";
+      const why = phasesOn() && game.phase !== "day" ? "Missions can only be played during the open day." : (isOut() ? "Ghosts cannot play." : "");
+      if (kind === "memory" || kind === "sequence") {
+        if (open) {
+          if (why) t.appendChild(el("p", "", why));
+          else {
+            if (!mgNode || mgNode.dataset.task !== String(myTask.id)) mgNode = kind === "memory" ? buildMemory(myTask) : buildSequence(myTask);
+            t.appendChild(mgNode);
+          }
+        } else if (myTask.answered_at) {
+          const sc = parseInt(myTask.answer, 10) || 0;
+          t.appendChild(el("p", "", kind === "memory" ? "You matched " + sc + " of 8 pairs." : "You reached " + sc + " of 8."));
+          t.appendChild(verdictEl());
+        } else t.appendChild(el("p", "", "The mission ended before you played."));
       } else {
-        t.appendChild(el("p", "", "The mission ended before you gave an answer."));
+        if (kind === "anagram" && myTask.payload) {
+          t.appendChild(el("div", "scroll", myTask.payload.scrambled));
+          t.appendChild(el("small", "", myTask.payload.length + " letters"));
+        } else t.appendChild(el("div", "riddle", myTask.prompt));
+        if (open) {
+          const inp = el("input");
+          inp.id = "m-answer"; inp.placeholder = why || (kind === "anagram" ? "The castle word" : "Your answer"); inp.maxLength = 100; inp.autocomplete = "off";
+          inp.disabled = !!why;
+          if (keep !== null) inp.value = keep;
+          inp.onkeydown = e => { if (e.key === "Enter") submitAnswer(); };
+          const b = el("button", "", answering ? "Sealing your answer…" : "Give my answer");
+          b.disabled = !!why || answering;
+          b.onclick = submitAnswer;
+          t.appendChild(inp); t.appendChild(b);
+          if (hadFocus) setTimeout(() => inp.focus(), 0);
+        } else if (myTask.answered_at) {
+          t.appendChild(el("p", "", "You answered: " + myTask.answer));
+          t.appendChild(verdictEl());
+        } else t.appendChild(el("p", "", "The mission ended before you gave an answer."));
       }
       box.appendChild(t);
     } else if (mission.status === "open") {
-      box.appendChild(el("div", "mcard", "You have no riddle in this mission. Only players who were still in the game when it began were given one."));
+      box.appendChild(el("div", "mcard", "You have no task in this mission. Only players who were still in the game when it began were given one."));
     }
   }
 
@@ -2436,16 +2526,131 @@ function renderMission() {
       const b = el("button", "ghost", "End the mission now");
       b.onclick = endMission;
       h.appendChild(b);
-      h.appendChild(el("small", "", "The mission also ends by itself once everyone has answered, or when the round table opens."));
+      h.appendChild(el("small", "", "The mission also ends by itself once everyone has finished, or when the round table opens."));
     } else {
+      const sel = el("select");
+      sel.id = "m-kind"; sel.setAttribute("aria-label", "Mission type");
+      MISSION_KINDS.forEach(([v, label]) => { const o = el("option", "", label); o.value = v; sel.appendChild(o); });
+      if (keepKind) sel.value = keepKind;
       const b = el("button", "", "Start today's mission");
       b.disabled = !canStartMission();
       b.onclick = startMission;
-      h.appendChild(b);
+      h.appendChild(sel); h.appendChild(b);
       if (b.disabled) h.appendChild(el("small", "", phasesOn() && game.phase !== "day" ? "Missions can only start during the open day." : "Today's mission has already been played."));
     }
     box.appendChild(h);
   }
+}
+
+function verdictEl() {
+  return el("div", "verdict " + (myTask.correct ? "right" : "wrong"),
+    myTask.correct ? "You succeeded. Your " + mission.gold_per + " gold has gone into the pot." : "You failed. Nothing from you goes into the pot this time. Only you know that, for now.");
+}
+
+async function finishGame(success, score) {
+  if (mgSending) return;
+  mgSending = true;
+  const { error } = await db.rpc("submit_mission_game", { p_mission: mission.id, p_success: success, p_score: score });
+  mgSending = false;
+  if (error) alert(error.message);
+  await loadMission();
+}
+
+/* The Treasury Match: find the eight pairs */
+function buildMemory(task) {
+  const node = el("div");
+  node.dataset.task = String(task.id);
+  const cards = (task.payload && task.payload.cards) || [];
+  const maxMiss = (task.payload && task.payload.max_misses) || 8;
+  const st = { up: [], done: new Set(), misses: 0, busy: false, over: false };
+  const stat = el("small", "gstat");
+  const grid = el("div", "memgrid");
+  const btns = cards.map((v, i) => {
+    const b = el("button", "memcard");
+    b.type = "button";
+    b.setAttribute("aria-label", "Card " + (i + 1));
+    const img = el("img"); img.src = TREASURES[v]; img.alt = ""; b.appendChild(img);
+    b.onclick = () => flip(i);
+    grid.appendChild(b);
+    return b;
+  });
+  const show = () => stat.textContent = "Pairs found: " + (st.done.size / 2) + " of 8 · Wrong guesses: " + st.misses + " of " + maxMiss;
+  function flip(i) {
+    if (st.busy || st.over || st.done.has(i) || st.up.includes(i)) return;
+    st.up.push(i); btns[i].classList.add("up");
+    if (st.up.length < 2) return;
+    const [a, b] = st.up;
+    if (cards[a] === cards[b]) {
+      st.done.add(a); st.done.add(b); st.up = [];
+      btns[a].classList.replace("up", "done"); btns[b].classList.replace("up", "done");
+      show();
+      if (st.done.size === cards.length) { st.over = true; stat.textContent = "Every pair found. Sealing your result…"; finishGame(true, 8); }
+      return;
+    }
+    st.misses++; st.busy = true; show();
+    setTimeout(() => {
+      btns[a].classList.remove("up"); btns[b].classList.remove("up"); st.up = []; st.busy = false;
+      if (st.misses > maxMiss) {
+        st.over = true;
+        btns.forEach(x => x.classList.add("up"));
+        stat.textContent = "Too many wrong guesses. Sealing your result…";
+        finishGame(false, st.done.size / 2);
+      }
+    }, 850);
+  }
+  show();
+  node.appendChild(grid); node.appendChild(stat);
+  return node;
+}
+
+/* The Candle Sequence: watch, then repeat */
+function buildSequence(task) {
+  const node = el("div");
+  node.dataset.task = String(task.id);
+  const seq = (task.payload && task.payload.seq) || [];
+  const target = (task.payload && task.payload.target) || seq.length;
+  const st = { round: 0, pos: 0, playing: false, over: false };
+  const row = el("div", "seqrow");
+  const cs = [0, 1, 2, 3].map(i => {
+    const b = el("button", "seqc");
+    b.type = "button";
+    b.setAttribute("aria-label", "Candle " + (i + 1));
+    const img = el("img"); img.src = "candle-unlit.webp"; img.alt = ""; b.appendChild(img);
+    b.onclick = () => press(i);
+    row.appendChild(b);
+    return b;
+  });
+  const stat = el("p", "gstat", "Press Begin, then watch the candles closely.");
+  const go = el("button", "", "Begin");
+  const light = (i, on) => { cs[i].classList.toggle("lit", on); cs[i].firstChild.src = on ? "candle-lit.webp" : "candle-unlit.webp"; };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function play() {
+    st.playing = true; st.pos = 0;
+    stat.textContent = "Round " + (st.round + 1) + " of " + target + ". Watch…";
+    await wait(600);
+    for (let k = 0; k <= st.round; k++) { light(seq[k], true); await wait(520); light(seq[k], false); await wait(220); }
+    st.playing = false;
+    stat.textContent = "Round " + (st.round + 1) + " of " + target + ". Your turn: repeat the pattern.";
+  }
+  function press(i) {
+    if (st.playing || st.over || !go.hidden) return;
+    light(i, true); setTimeout(() => light(i, false), 220);
+    if (seq[st.pos] !== i) {
+      st.over = true;
+      stat.textContent = "Wrong candle. The flames go out. Sealing your result…";
+      finishGame(false, st.round);
+      return;
+    }
+    st.pos++;
+    if (st.pos > st.round) {
+      st.round++;
+      if (st.round >= target) { st.over = true; stat.textContent = "All " + target + " remembered. Sealing your result…"; finishGame(true, target); return; }
+      play();
+    }
+  }
+  go.onclick = () => { go.hidden = true; play(); };
+  node.appendChild(row); node.appendChild(stat); node.appendChild(go);
+  return node;
 }
 
 async function submitAnswer() {
@@ -2461,10 +2666,156 @@ async function submitAnswer() {
 }
 
 async function startMission() {
-  if (!confirm("Start today's mission? Every player still in the game will be handed a riddle.")) return;
-  const { error } = await db.rpc("start_mission", { p_game: game.id });
+  const sel = hostOnly ? $("hc-mkind") : $("m-kind");
+  const kind = sel ? sel.value : "surprise";
+  const label = (MISSION_KINDS.find(k => k[0] === kind) || [0, "a mission"])[1];
+  if (!confirm("Start today's mission (" + label + ")? Every player still in the game will be given their own task.")) return;
+  const { error } = await db.rpc("start_mission", { p_game: game.id, p_kind: kind });
   if (error) return alert(error.message);
   await loadMission();
+}
+
+/* ---------- The night watch: everyone has something to do at night ---------- */
+function watchOpen() { return !!watch && watch.open && !!me && me.alive && !hostOnly && phasesOn() && game.phase === "night"; }
+
+async function loadWatch(autoOpen) {
+  if (!game || !me || hostOnly || !chatStarted) return;
+  const { data, error } = await db.rpc("my_night_watch", { p_game: game.id });
+  if (error) return;
+  const wasOpen = watchOpen();
+  watch = data || { open: false };
+  if (!watch.whispered) watchEditing = false;
+  if (watchOpen()) {
+    if (autoOpen && !wasOpen && !viewingLetters) openWatch();
+  } else if (viewingWatch) {
+    const hall = rooms.find(r => r.kind === "hall");
+    if (hall) openRoom(hall.id);
+  }
+  if (viewingWatch) renderWatch();
+  loadRooms();
+}
+
+function openWatch() {
+  current = null;
+  closeDrawer();
+  showPane("watch");
+  $("rname").textContent = "Night watch";
+  renderWatch();
+  loadRooms();
+}
+
+function renderWatch() {
+  const box = $("watch");
+  const oldNote = $("w-note"), keep = oldNote ? oldNote.value : null, hadFocus = !!oldNote && document.activeElement === oldNote;
+  box.innerHTML = "";
+  if (!watchOpen()) {
+    const c = el("div", "mcard");
+    c.appendChild(el("h3", "", "The castle sleeps"));
+    c.appendChild(el("p", "", "The night watch is kept after the round table, while the castle sleeps."));
+    box.appendChild(c);
+    return;
+  }
+  const c = el("div", "mcard");
+  c.appendChild(el("h3", "", "\u{1F319} The night watch"));
+  if (!watch.whispered || watchEditing) {
+    c.appendChild(el("p", "", "Everyone in the castle keeps the night watch, so nobody can tell who is busy on their phone. Whisper who you suspect, and why. Your name is never attached: in the morning the Hall hears the castle's suspicions, but not who said what."));
+    if (!watchPick && watch.suspect) watchPick = watch.suspect;
+    const picks = el("div", "mpicks");
+    Object.values(players).filter(p => p.alive && p.id !== me.id)
+      .sort((a, b) => a.display_name.localeCompare(b.display_name)).forEach(p => {
+        const b = el("button", "wpick" + (watchPick === p.id ? " sel" : ""), p.display_name);
+        b.type = "button";
+        b.onclick = () => { watchPick = p.id; renderWatch(); };
+        picks.appendChild(b);
+      });
+    c.appendChild(picks);
+    const ta = el("textarea");
+    ta.id = "w-note"; ta.maxLength = 200; ta.placeholder = "Why do you suspect them? (a few words)";
+    ta.value = keep !== null ? keep : (watch.note || "");
+    c.appendChild(ta);
+    const b = el("button", "", watchSending ? "Whispering…" : "Send my whisper");
+    b.disabled = watchSending;
+    b.onclick = sendWhisper;
+    c.appendChild(b);
+    if (hadFocus) setTimeout(() => ta.focus(), 0);
+  } else {
+    c.appendChild(el("p", "wsealed", "Your whisper is sealed: you suspect " + nameOf(watch.suspect) + ". “" + watch.note + "”"));
+    const ch = el("button", "ghost", "Change my whisper");
+    ch.onclick = () => { watchEditing = true; watchPick = watch.suspect; renderWatch(); };
+    c.appendChild(ch);
+  }
+  box.appendChild(c);
+
+  if (watch.whispered && !watchEditing) {
+    const v = el("div", "mcard");
+    v.appendChild(el("h3", "", "Keep the candles lit"));
+    v.appendChild(el("small", "", "Until morning, tap any candle that gutters out. Everyone in the castle is doing the same, so keep your head down."));
+    v.appendChild(vigilNode());
+    box.appendChild(v);
+  }
+
+  if (myRole === "traitor") {
+    const tr = rooms.find(r => r.kind === "traitors");
+    if (tr) {
+      const t = el("div", "mcard");
+      const b = el("button", "", "\u{1F5E1} Go to the Traitors’ Room");
+      b.onclick = () => openRoom(tr.id);
+      t.appendChild(b);
+      t.appendChild(el("small", "", "Only you can see this. Send your whisper as well, so you look like everyone else."));
+      box.appendChild(t);
+    }
+  }
+}
+
+async function sendWhisper() {
+  const note = ($("w-note") ? $("w-note").value : "").trim();
+  if (!watchPick) return alert("Choose who you suspect first.");
+  if (note.length < 2) return alert("Write a few words about why.");
+  watchSending = true; renderWatch();
+  const { error } = await db.rpc("whisper", { p_game: game.id, p_suspect: watchPick, p_note: note });
+  watchSending = false;
+  if (error) { alert(error.message); renderWatch(); return; }
+  watchEditing = false;
+  await loadWatch(false);
+  renderWatch();
+  loadStageStatus();
+}
+
+/* A small endless game so everyone's thumbs stay busy at night */
+let vigil = null;
+function vigilNode() {
+  if (vigil) { vigil.update(); return vigil.node; }
+  const node = el("div");
+  const row = el("div", "vigil");
+  const stat = el("small", "gstat");
+  let kept = 0;
+  const btns = [0, 1, 2, 3, 4].map(() => {
+    const b = el("button");
+    b.type = "button";
+    b.setAttribute("aria-label", "Candle");
+    const img = el("img"); img.src = "candle-lit.webp"; img.alt = ""; b.appendChild(img);
+    b.onclick = () => {
+      if (!b.classList.contains("out")) return;
+      b.classList.remove("out"); b.firstChild.src = "candle-lit.webp"; kept++; update();
+    };
+    row.appendChild(b);
+    return b;
+  });
+  function update() {
+    const out = btns.filter(b => b.classList.contains("out")).length;
+    stat.textContent = "Candles relit: " + kept + (out ? " · " + out + " gone out" : "");
+  }
+  setInterval(() => {
+    if (!viewingWatch) return;
+    const lit = btns.filter(b => !b.classList.contains("out"));
+    if (!lit.length) return;
+    const b = lit[Math.floor(Math.random() * lit.length)];
+    b.classList.add("out"); b.firstChild.src = "candle-unlit.webp"; update();
+  }, 1300);
+  update();
+  node.appendChild(row); node.appendChild(stat);
+  vigil = { node, update };
+  return node;
 }
 
 async function endMission() {
