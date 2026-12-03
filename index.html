@@ -81,11 +81,18 @@
   .letter .body { white-space:pre-wrap; line-height:1.5; }
   .letter.sealed { align-items:center; text-align:center; background:transparent; color:var(--cream); border:none; padding:8px 4px 16px; gap:12px; }
   .letter.sealed h3 { color:var(--gold); font-weight:normal; letter-spacing:.08em; }
-  .letter.sealed button { width:100%; max-width:360px; }
   /* Sealed envelope and the seal-breaking animation */
-  .envwrap { position:relative; width:100%; max-width:420px; cursor:pointer; filter:drop-shadow(0 8px 16px rgba(0,0,0,.6)); animation:envbob 3.2s ease-in-out infinite; -webkit-tap-highlight-color:transparent; }
+  .envwrap { position:relative; width:100%; max-width:420px; filter:drop-shadow(0 8px 16px rgba(0,0,0,.6)); animation:envbob 3.2s ease-in-out infinite; -webkit-tap-highlight-color:transparent; }
   .envbase { display:block; width:100%; height:auto; }
-  .sealbox { position:absolute; left:34.3%; top:30.76%; width:30.99%; height:44.64%; }
+  .sealbox { position:absolute; left:34.3%; top:30.76%; width:30.99%; height:44.64%; padding:0; margin:0; min-height:0; border:none; border-radius:50%; background:transparent; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .sealbox:focus-visible { outline:3px solid var(--gold); outline-offset:4px; }
+  .sealbox:hover .half, .sealbox:active .half { filter:brightness(1.12); }
+  .sealglow { position:absolute; inset:-6%; border-radius:50%; box-shadow:0 0 0 0 rgba(255,200,120,.0); animation:sealglow 2.2s ease-in-out infinite; pointer-events:none; }
+  @keyframes sealglow { 0%,100% { box-shadow:0 0 6px 2px rgba(255,190,110,.15); } 50% { box-shadow:0 0 22px 8px rgba(255,190,110,.55); } }
+  @keyframes nudge { 0%,100% { transform:scale(1) rotate(0); } 25% { transform:scale(1.12) rotate(-6deg); } 55% { transform:scale(1.08) rotate(5deg); } 80% { transform:scale(1.03) rotate(-2deg); } }
+  .envwrap.nudge .sealbox { animation:nudge .55s ease-out; }
+  .envwrap.breaking .sealglow { animation:none; opacity:0; }
+  .envwrap.breaking .sealbox { cursor:default; }
   .sealbox .half { position:absolute; inset:0; width:100%; height:100%; will-change:transform, opacity; }
   .crack { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   .crack polyline { fill:none; stroke:#2a0505; stroke-width:1.6; stroke-linejoin:round; vector-effect:non-scaling-stroke; stroke-dasharray:100; stroke-dashoffset:100; opacity:0; }
@@ -105,7 +112,7 @@
   .envwrap.breaking .crumb { animation:crumb .55s ease-out .34s forwards; }
   .letter.sealed > :not(.envwrap) { transition:opacity .4s ease-in .75s; }
   .letter.sealed.opening > :not(.envwrap) { opacity:0; }
-  @media (prefers-reduced-motion: reduce) { .envwrap { animation:none; } }
+  @media (prefers-reduced-motion: reduce) { .envwrap, .sealglow, .envwrap.nudge .sealbox { animation:none; } .sealglow { box-shadow:0 0 14px 5px rgba(255,190,110,.4); } }
   .seal { width:56px; height:56px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #c0392b, #7a1a12); box-shadow:0 2px 6px rgba(0,0,0,.4); }
 
   #peoplebtn { display:none; padding:6px 12px; min-height:36px; }
@@ -1041,11 +1048,14 @@ function renderLetters() {
     if (!l.read_at) {
       const h = document.createElement("h3"); h.textContent = "Special delivery";
       const env = buildEnvelope();
-      env.onclick = () => openLetter(l.id, env);
-      const t = document.createElement("span"); t.textContent = "A sealed letter is waiting for you. Make sure nobody is looking over your shoulder.";
-      const b = document.createElement("button"); b.textContent = "Break the seal";
-      b.onclick = () => openLetter(l.id, env);
-      c.appendChild(h); c.appendChild(env); c.appendChild(t); c.appendChild(b);
+      const sealBtn = env.querySelector(".sealbox");
+      sealBtn.onclick = e => { e.stopPropagation(); openLetter(l.id, env); };
+      env.onclick = () => {
+        if (env.classList.contains("breaking")) return;
+        env.classList.remove("nudge"); void env.offsetWidth; env.classList.add("nudge");
+      };
+      const t = document.createElement("span"); t.textContent = "A sealed letter is waiting for you. Make sure nobody is looking over your shoulder, then tap the seal to break it.";
+      c.appendChild(h); c.appendChild(env); c.appendChild(t);
     } else {
       const h = document.createElement("h3"); h.textContent = l.title;
       const sm = document.createElement("small");
@@ -1075,12 +1085,12 @@ const CRACK = [[52,0],[47,18],[55,34],[46,52],[54,68],[48,84],[53,100]];
 function buildEnvelope() {
   const w = document.createElement("div");
   w.className = "envwrap";
-  w.setAttribute("role", "img");
-  w.setAttribute("aria-label", "A sealed envelope");
   const base = document.createElement("img");
   base.src = "envelope-open.webp"; base.alt = ""; base.width = 720; base.height = 458; base.className = "envbase";
   w.appendChild(base);
-  const seal = document.createElement("div"); seal.className = "sealbox";
+  const seal = document.createElement("button"); seal.className = "sealbox"; seal.type = "button";
+  seal.setAttribute("aria-label", "Break the seal");
+  const glow = document.createElement("span"); glow.className = "sealglow"; seal.appendChild(glow);
   const pts = CRACK.map(p => p[0] + "% " + p[1] + "%");
   [["left", "0 0, " + pts.join(", ") + ", 0 100%"],
    ["right", pts.join(", ") + ", 100% 100%, 100% 0"]].forEach(([side, poly]) => {
@@ -1138,7 +1148,7 @@ async function openLetter(id, envEl) {
   let anim = Promise.resolve();
   if (animate) {
     const card = envEl.closest(".letter");
-    if (card) { card.classList.add("opening"); card.querySelectorAll("button").forEach(b => b.disabled = true); }
+    if (card) card.classList.add("opening");
     envEl.classList.add("breaking");
     playSealCrack();
     if (navigator.vibrate) { try { navigator.vibrate([0, 300, 40]); } catch (e) {} }
