@@ -254,6 +254,15 @@
   .mpick.sel { background:#a0283a; color:#fff; box-shadow:0 0 12px rgba(160,40,58,.6); }
   .mpick.sel small { color:#ffd6cf; }
   .tp-peek { white-space:pre-wrap; font-size:.8em; color:#d9ccff; margin:0; font-family:inherit; }
+  /* Three-faced morning coin and the recruitment offer */
+  .coin3d.tri .triface { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; will-change:transform; }
+  .coin3d.spinning .triface { animation:coinland 1.4s ease-out var(--spin) both; }
+  .offer { display:flex; flex-direction:column; gap:8px; text-align:left; width:100%; border-top:1px dashed rgba(42,33,24,.35); padding-top:10px; }
+  .offer b { font-size:1.05em; }
+  .offerrow { display:flex; gap:8px; flex-wrap:wrap; }
+  .offerrow button { flex:1 1 160px; }
+  .offerrow button.ghost { color:var(--ink); border-color:var(--ink); }
+  .offer.accepted b { color:#7a1a14; }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
@@ -570,7 +579,7 @@ async function resetClient() {
   letters = []; lettersUnread = 0; viewingLetters = false; roomMembers = {};
   mission = null; myTask = null; viewingMission = false; shownGold = null;
   rt = null; rtVotes = []; viewingRT = false; fwSaved = null; fwDraft = null; stmtDraft = null;
-  myRole = null; night = null; murderVotes = [];
+  myRole = null; night = null; murderVotes = []; offers = [];
   $("goldchip").style.display = "none";
   document.title = BASE_TITLE;
   $("msgs").innerHTML = "";
@@ -1015,7 +1024,7 @@ function addMessage(m) {
   d.className = "m" + (m.is_system ? " host" : (m.player_id === me.id ? " mine" : ""));
   const n = document.createElement("b");
   n.textContent = m.is_system ? "THE HOST" : (players[m.player_id] ? players[m.player_id].display_name : "Unknown");
-  if (!m.is_system && players[m.player_id] && !players[m.player_id].alive) n.classList.add("gone");
+  if (!m.is_system && m.player_id) { n.dataset.pid = m.player_id; if (looksGone(m.player_id)) n.classList.add("gone"); }
   const t = document.createElement("span");
   t.textContent = m.body;
   d.appendChild(n); d.appendChild(t);
@@ -1076,6 +1085,7 @@ function subscribe() {
     .on("postgres_changes", { event: "*", schema: "public", table: "votes" }, () => loadRT())
     .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "murder_votes" }, () => loadNight())
+    .on("postgres_changes", { event: "*", schema: "public", table: "recruit_offers" }, () => { loadLetters(); myRole = null; loadNight(); })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "room_members" }, () => loadRooms())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
       loadPlayers().then(() => {
@@ -1139,10 +1149,10 @@ function renderRoster() {
       c.type = "checkbox"; c.value = p.id;
       l.appendChild(c);
     }
-    const nm = el("span", p.alive ? "" : "gone", p.display_name);
+    const nm = el("span", goneCls(p.id), p.display_name);
     l.appendChild(nm);
     if (p.id === me.id) l.appendChild(document.createTextNode(" (you)"));
-    if (!p.alive) l.appendChild(el("small", "", " ghost"));
+    if (looksGone(p.id)) l.appendChild(el("small", "", " ghost"));
     mem.appendChild(l);
   });
   const canAct = priv && !isOut() && roomsOpen();
@@ -1195,6 +1205,10 @@ function showPane(name) {
   $("rt").style.display = r ? "flex" : "none";
   renderMurder();
   $("outbar").style.display = isOut() ? "block" : "none";
+  const unreadDeath = isOut() && letters.some(l => !l.read_at && l.kind === "murdered");
+  $("outbar").innerHTML = unreadDeath
+    ? "&#x2709; A letter has arrived for you. Open your Letters before anything else."
+    : "&#x1F47B; You are a ghost. You can watch everything that happens in the castle, but you can no longer speak, vote or take part.";
   $("newroombtn").style.display = isOut() ? "none" : "";
   if (isOut()) $("newroom").style.display = "none";
   $("letters").style.display = l ? "flex" : "none";
@@ -1216,8 +1230,13 @@ async function loadLetters() {
   const { data } = await db.from("letters").select("*").eq("game_id", game.id).order("created_at", { ascending: false });
   letters = data || [];
   lettersUnread = letters.filter(l => !l.read_at).length;
+  if (letters.some(l => l.kind === "recruited")) {
+    const { data: o } = await db.from("recruit_offers").select("*").eq("game_id", game.id).order("id", { ascending: false });
+    offers = o || [];
+  }
   if (viewingLetters) renderLetters();
   loadRooms();
+  refreshGoneMarks();
 }
 
 function renderLetters() {
@@ -1249,15 +1268,14 @@ function renderLetters() {
       const sm = document.createElement("small");
       sm.textContent = (l.day > 0 ? "Day " + l.day + " \u00b7 " : "") + new Date(l.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
       const body = document.createElement("div"); body.className = "body"; body.textContent = l.body;
-      if (l.kind === "survived" || l.kind === "murdered") {
-        const dead = l.kind === "murdered";
-        c.classList.add("role", dead ? "traitor" : "faithful");
-        const coin = buildCoin(
-          dead ? "card-traitor.webp" : "card-faithful.webp",
-          dead ? "card-faithful.webp" : "card-traitor.webp",
-          dead ? "The cloak of the Traitors" : "The lantern still burns",
-          l.id, [h, sm, body]);
+      if (l.kind === "survived" || l.kind === "murdered" || l.kind === "recruited") {
+        c.classList.add("role", l.kind === "murdered" ? "traitor" : "faithful");
+        const after = [h, sm, body];
+        const extra = l.kind === "recruited" ? offerBox(l) : null;
+        if (extra) after.push(extra);
+        const coin = buildTriCoin(l.kind, l.id, after);
         c.appendChild(coin); c.appendChild(h); c.appendChild(sm); c.appendChild(body);
+        if (extra) c.appendChild(extra);
       } else if (l.kind === "role") {
         const traitor = /traitor/i.test(l.title);
         c.classList.add("role", traitor ? "traitor" : "faithful");
@@ -1421,7 +1439,18 @@ async function dealRoles() {
 
 /* ---------- The Round Table ---------- */
 function nameOf(id) { return players[id] ? players[id].display_name : "Someone"; }
-function goneCls(id) { return players[id] && !players[id].alive ? "gone" : ""; }
+/* A murdered player only looks like a ghost to you once you have opened the letter that tells you. */
+function pendingDeaths() {
+  return new Set(letters.filter(l => !l.read_at && (l.kind === "survived" || l.kind === "murdered") && l.subject_player).map(l => l.subject_player));
+}
+function looksGone(id) { const p = players[id]; return !!p && !p.alive && !pendingDeaths().has(id); }
+function goneCls(id) { return looksGone(id) ? "gone" : ""; }
+function refreshGoneMarks() {
+  document.querySelectorAll("[data-pid]").forEach(e => e.classList.toggle("gone", looksGone(e.dataset.pid)));
+  if (viewingRT) renderRT();
+  if ($("roster").style.display === "flex") renderRoster();
+  showPane(curPane());
+}
 function serverNow() { return Date.now() + skew; }
 function msLeft(ts) { return ts ? new Date(ts).getTime() - serverNow() : Infinity; }
 
@@ -1925,15 +1954,18 @@ function renderMurder() {
     box.appendChild(el("small", "", "When night falls at 10pm, this room opens and you and your fellow Traitors choose who will not see the morning."));
     return;
   }
+  const recruit = night.mode === "recruit";
   if (night.status === "decided") {
     box.classList.add("decided");
     box.appendChild(el("b", "", "It is decided"));
-    box.appendChild(el("span", "", (night.victim ? nameOf(night.victim) : "Nobody") + " will not see the morning. The castle will learn of it when the letters arrive at 9am."));
+    box.appendChild(el("span", "", recruit
+      ? (night.victim ? nameOf(night.victim) : "Nobody") + " will be offered the cloak in their 9am letter, and must answer by the round table."
+      : (night.victim ? nameOf(night.victim) : "Nobody") + " will not see the morning. The castle will learn of it when the letters arrive at 9am."));
     return;
   }
   box.classList.remove("decided");
   const traitors = traitorIds();
-  box.appendChild(el("b", "", "Choose tonight\u2019s victim"));
+  box.appendChild(el("b", "", recruit ? "Tonight you recruit: choose who to offer the cloak" : "Choose tonight\u2019s victim"));
   const picks = el("div", "mpicks");
   const myPick = (murderVotes.find(v => v.traitor === me.id) || {}).target;
   Object.values(players).filter(p => p.alive && !traitors.includes(p.id))
@@ -1952,7 +1984,8 @@ function renderMurder() {
     });
   box.appendChild(picks);
   const chosen = new Set(murderVotes.filter(v => traitors.includes(v.traitor)).map(v => v.traitor)).size;
-  box.appendChild(el("small", "", chosen + " of " + traitors.length + " Traitors have chosen. Every Traitor must pick the same name; if you cannot agree by 7am, fate will choose from your picks."));
+  box.appendChild(el("small", "", chosen + " of " + traitors.length + " Traitors have chosen. Every Traitor must pick the same name; if you cannot agree by 7am, fate will choose from your picks." +
+    (recruit ? " There is no murder tonight. If they refuse, they remain Faithful." : "")));
 }
 
 async function peekTraitors() {
@@ -2012,6 +2045,90 @@ function renderForecast() {
   if (hc) hc.innerHTML = hostOnly ? txt : "";
 }
 setInterval(renderForecast, 1000);
+
+
+/* ---------- The morning coin: ghost (murdered), heart (survived), emblem (recruited) ----------
+   One face shows at a time; it changes each time the coin turns edge-on, cycling through all three,
+   fast at first and slowing over 8 seconds until it settles on the true face. */
+const TRI_FACES = { murdered: "letter-ghost.webp", survived: "letter-heart.webp", recruited: "emblem.webp" };
+const TRI_ORDER = ["murdered", "survived", "recruited"];
+const TRI_ALT = { murdered: "A ghost: you have been murdered", survived: "A golden heart: you survived the night", recruited: "The hooded figure with a lantern: the Traitors want you" };
+TRI_ORDER.forEach(k => { const i = new Image(); i.src = TRI_FACES[k]; });
+function buildTriCoin(finalKind, revealId, after) {
+  const wrap = el("div", "coin3d tri");
+  const img = el("img", "triface"); img.alt = TRI_ALT[finalKind]; img.src = TRI_FACES[finalKind];
+  wrap.appendChild(img);
+  const spin = reducedMotion() ? 0 : SPIN_MS;
+  const started = reveals[revealId];
+  const elapsed0 = started ? Date.now() - started : Infinity;
+  if (elapsed0 >= spin + 1500) return wrap;
+  wrap.classList.add("spinning");
+  wrap.style.setProperty("--spin", spin + "ms");
+  wrap.style.animationDelay = -elapsed0 + "ms";
+  img.style.animationDelay = (spin - elapsed0) + "ms";
+  (after || []).forEach((e, i) => { e.classList.add("late"); e.style.animationDelay = Math.max(0, spin - elapsed0) + 300 + i * 250 + "ms"; });
+  if (!spin) return wrap;
+  const HALF_TURNS = 27;                                  // about thirteen and a half turns in all
+  const total = HALF_TURNS * 180 + 90;                    // ends face-on
+  const offset = ((TRI_ORDER.indexOf(finalKind) - HALF_TURNS) % 3 + 3) % 3;
+  let shown = -1;
+  const frame = () => {
+    if (!wrap.isConnected && shown >= 0) return;          // the letter was redrawn: the new copy carries on
+    const t = Math.min(1, (Date.now() - started) / spin);
+    const p = 1 - Math.pow(1 - t, 3);                     // fast at first, slowing to a stop
+    const angle = p * total;
+    const half = Math.floor(angle / 180);
+    const phi = (angle % 180) - 90;                       // -90 edge-on ... 0 face-on ... 90 edge-on
+    if (half !== shown) { shown = half; img.src = TRI_FACES[TRI_ORDER[(half + offset) % 3]]; }
+    img.style.transform = "rotateY(" + (t >= 1 ? 0 : phi) + "deg)";
+    if (t < 1) requestAnimationFrame(frame); else img.src = TRI_FACES[finalKind];
+  };
+  requestAnimationFrame(frame);
+  return wrap;
+}
+
+/* ---------- Recruitment: the offer on the letter ---------- */
+let offers = [];
+function offerFor(letter) {
+  return offers.find(o => o.player_id === letter.player_id && new Date(o.created_at) >= new Date(letter.created_at) - 60000) || offers[0];
+}
+function offerBox(letter) {
+  const o = offerFor(letter);
+  const box = el("div", "offer");
+  if (!o) return box;
+  if (o.status === "pending" && new Date(o.deadline).getTime() > serverNow()) {
+    box.appendChild(el("b", "", "Will you take the cloak?"));
+    const row = el("div", "offerrow");
+    const yes = el("button", "", "Yes, I accept the cloak");
+    const no = el("button", "ghost", "No, I remain Faithful");
+    const answer = async accept => {
+      const msg = accept ? "Accept the cloak and become a Traitor? This cannot be undone." : "Refuse the cloak and remain Faithful? This cannot be undone.";
+      if (!confirm(msg)) return;
+      yes.disabled = no.disabled = true;
+      const { error } = await db.rpc("answer_recruitment", { p_offer: o.id, p_accept: accept });
+      if (error) { alert(error.message); yes.disabled = no.disabled = false; return; }
+      myRole = null;
+      await loadLetters(); loadNight();
+    };
+    yes.onclick = () => answer(true); no.onclick = () => answer(false);
+    row.appendChild(yes); row.appendChild(no);
+    box.appendChild(row);
+    box.appendChild(el("small", "", "Decide before " + new Date(o.deadline).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". If you do not answer, it counts as a refusal."));
+  } else if (o.status === "accepted") {
+    box.classList.add("accepted");
+    box.appendChild(el("b", "", "You accepted the cloak. You are now a Traitor."));
+    box.appendChild(el("span", "", "The Traitors\u2019 Room is open to you at night. Smile, blend in, and let no one see what you have become."));
+  } else {
+    box.appendChild(el("b", "", o.status === "refused" ? "You refused the cloak. You remain Faithful." : "You did not answer in time, so you remain Faithful."));
+    box.appendChild(el("span", "", "Only the Traitors know your answer. Whether you tell anyone that they came for you is up to you."));
+  }
+  return box;
+}
+setInterval(() => {
+  if (game && offers.some(o => o.status === "pending" && new Date(o.deadline).getTime() <= serverNow())) {
+    db.rpc("expire_offers", { p_game: game.id }).then(() => loadLetters());
+  }
+}, 5000);
 
 /* ---------- The gold pot ---------- */
 function updateGold() {
