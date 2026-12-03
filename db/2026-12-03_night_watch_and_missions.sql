@@ -259,3 +259,9 @@ grant execute on function whisper(uuid, uuid, text), start_mission(uuid, text), 
 -- _host_ready: during the day, also returns 'Start today''s mission first. The day cannot end without one.'
 --   unless a mission for g.day has status 'done'.
 -- test_skip (host mode): refuses to leave the day while no mission has been started today.
+
+-- ---------- round table timing (rt_fast_ticker_and_finish_now) ----------
+-- _tick_all_roundtables(): moves on every round table whose stage deadline has passed (internal only).
+-- pg_cron job 'tick-roundtables' runs it every 5 seconds, so stages change on time even if every phone is asleep.
+-- rt_finish_now(p_game): the host ends the discussion early and the vote opens.
+-- (Not yet applied: a daily clean-up of cron.job_run_details, which grows by ~17,000 rows a day.)

@@ -273,6 +273,13 @@
   #rtbar .rtb-top { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:baseline; }
   #rtbar b { color:var(--gold); font-weight:normal; letter-spacing:.04em; }
   #rtbar button { align-self:flex-start; min-height:36px; padding:6px 12px; }
+  .hourglass { display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 0; }
+  .hourglass svg { width:auto; height:min(30vh, 220px); filter:drop-shadow(0 0 14px rgba(240,190,90,.25)); }
+  .hg-time { font-size:2.4em; color:var(--gold); font-variant-numeric:tabular-nums; letter-spacing:.04em; line-height:1.1; }
+  .hg-time.urgent { color:#ff7a6a; animation:hgpulse 1s steps(2) infinite; }
+  .hg-label { font-size:.85em; opacity:.8; text-align:center; }
+  @keyframes hgpulse { 50% { opacity:.55; } }
+  #rtbar .hourglass + button { align-self:center; }
   /* Choosing how the game runs */
   .modepick { border:1px solid rgba(217,164,65,.5); border-radius:8px; padding:8px 10px; margin:0; display:flex; flex-direction:column; gap:8px; }
   .modepick legend { color:var(--gold); padding:0 4px; font-size:.95em; }
@@ -603,8 +610,18 @@ function alertUser(title, body, tag) {
 }
 document.addEventListener("pointerdown", unlockAudio);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { missed = 0; document.title = BASE_TITLE; }
+  if (!document.hidden) { missed = 0; document.title = BASE_TITLE; resync(); }
 });
+window.addEventListener("focus", () => resync());
+/* A phone that was asleep may have missed live updates, so catch up on everything when it wakes. */
+let lastResync = 0;
+async function resync() {
+  if (!game || !chatStarted || Date.now() - lastResync < 3000) return;
+  lastResync = Date.now();
+  const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
+  if (g) onGameUpdate(g);
+  loadRT(); loadMission(); loadLetters(); loadNight(); loadWatch(false); loadStageStatus();
+}
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 updateNotifyUI();
 document.querySelectorAll("[data-logo]").forEach(i => { i.src = LOGOS[i.dataset.logo]; });
@@ -1606,6 +1623,7 @@ async function loadRT() {
     fwSaved = (f && f[0]) ? f[0].body : "";
   }
   rtShown = -1;
+  rtLastLoad = Date.now();
   if (viewingRT) renderRT();
   if (chatStarted) loadRooms();
   applyLock();
@@ -1691,6 +1709,16 @@ function renderRtBar() {
       bar.appendChild(b);
     }
   }
+  if (rt && rt.status === "discussion") {
+    cnt.textContent = "";
+    bar.appendChild(hourglassNode());
+    updateHourglass();
+    if (game.host_id === userId) {
+      const b = el("button", "ghost", "Finish the discussion now");
+      b.onclick = finishDiscussion;
+      bar.appendChild(b);
+    }
+  }
   if (rtActive() && !rtTalking()) {
     const b = el("button", "", "Go to the votes");
     b.onclick = showRTPane;
@@ -1702,16 +1730,33 @@ function renderRtBar() {
   }
 }
 
+async function finishDiscussion() {
+  if (!confirm("Finish the discussion now and open the vote for everyone?")) return;
+  const { error } = await db.rpc("rt_finish_now", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadRT();
+}
+
 async function requestRtTick() {
   if (rtNudging || !game) return;
   rtNudging = true;
   try { await db.rpc("rt_tick", { p_game: game.id }); } catch (e) {}
+  await loadRT();   // always pick up the new stage, even if the live update was missed
   setTimeout(() => { rtNudging = false; }, 2500);
 }
 
+let rtBeeped = "", rtLastLoad = 0;
 function tickRT() {
   if (!rt || rt.status === "done") return;
   if (rt.stage_ends_at && msLeft(rt.stage_ends_at) <= 0) requestRtTick();
+  else if (Date.now() - rtLastLoad > 15000) { rtLastLoad = Date.now(); loadRT(); }
+  updateHourglass();
+  // The last ten seconds of the discussion and of the voting beep once a second
+  if ((rt.status === "discussion" || rt.status === "voting") && rt.stage_ends_at && !hostOnlyMuted()) {
+    const secs = Math.ceil(msLeft(rt.stage_ends_at) / 1000);
+    const key = rt.id + ":" + rt.status + ":" + rt.round + ":" + secs;
+    if (secs >= 1 && secs <= 10 && rtBeeped !== key) { rtBeeped = key; countBeep(secs === 1); }
+  }
   if (rt.status === "pleas") {
     const sp = pleaSpeaker();
     if (sp !== rtSpeaker) { rtSpeaker = sp; applyLock(); if (chatStarted) loadRooms(); if (viewingRT) renderRT(); }
@@ -1724,13 +1769,76 @@ function tickRT() {
   if (rt.status === "revealing" && revealCount() !== rtShown) renderRT();
 }
 
+function hostOnlyMuted() { return false; }
+function countBeep(last) {
+  try {
+    unlockAudio();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime, len = last ? 0.6 : 0.12;
+    o.type = "square"; o.frequency.value = last ? 1320 : 880;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + len + 0.02);
+  } catch (e) {}
+}
+
+/* The hourglass for the round table discussion */
+let hgNode = null;
+function hourglassNode() {
+  if (hgNode) return hgNode;
+  const wrap = el("div", "hourglass");
+  wrap.innerHTML = `<svg viewBox="0 0 120 200" aria-hidden="true">
+    <defs>
+      <clipPath id="hg-top"><path d="M24 22 C24 70 54 86 58 100 L62 100 C66 86 96 70 96 22 Z"/></clipPath>
+      <clipPath id="hg-bot"><path d="M58 100 C54 114 24 130 24 178 L96 178 C96 130 66 114 62 100 Z"/></clipPath>
+      <linearGradient id="hg-sand" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f4cf7a"/><stop offset="1" stop-color="#c9922f"/></linearGradient>
+      <linearGradient id="hg-wood" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8a5a2b"/><stop offset="1" stop-color="#4a2c12"/></linearGradient>
+    </defs>
+    <g clip-path="url(#hg-top)"><rect id="hg-topsand" x="20" y="22" width="80" height="78" fill="url(#hg-sand)"/></g>
+    <g clip-path="url(#hg-bot)"><path id="hg-botsand" d="" fill="url(#hg-sand)"/></g>
+    <line id="hg-stream" x1="60" y1="98" x2="60" y2="176" stroke="#e8b85a" stroke-width="2" stroke-dasharray="3 4"/>
+    <path d="M24 22 C24 70 54 86 58 100 C54 114 24 130 24 178 M96 22 C96 70 66 86 62 100 C66 114 96 130 96 178"
+      fill="none" stroke="rgba(230,230,255,.65)" stroke-width="2.5"/>
+    <path d="M30 30 C31 62 46 78 54 92" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3" stroke-linecap="round"/>
+    <rect x="10" y="8" width="100" height="14" rx="4" fill="url(#hg-wood)"/>
+    <rect x="10" y="178" width="100" height="14" rx="4" fill="url(#hg-wood)"/>
+    <rect x="14" y="20" width="6" height="160" rx="2" fill="url(#hg-wood)"/>
+    <rect x="100" y="20" width="6" height="160" rx="2" fill="url(#hg-wood)"/>
+  </svg><div class="hg-time" id="hg-time"></div><div class="hg-label" id="hg-label"></div>`;
+  hgNode = wrap;
+  return wrap;
+}
+function updateHourglass() {
+  if (!hgNode || !rt) return;
+  const total = new Date(rt.stage_ends_at).getTime() - new Date(rt.stage_started_at).getTime();
+  const left = Math.max(0, msLeft(rt.stage_ends_at));
+  const f = total > 0 ? Math.min(1, left / total) : 0;      // fraction of sand still at the top
+  const topH = 78 * f;
+  const ts = hgNode.querySelector("#hg-topsand");
+  ts.setAttribute("y", 100 - topH); ts.setAttribute("height", topH);
+  const pile = 70 * (1 - f);                                  // height of the heap at the bottom
+  const peak = 178 - pile, edge = Math.min(178, 178 - pile * 0.55);
+  hgNode.querySelector("#hg-botsand").setAttribute("d",
+    "M20 178 L20 " + edge + " Q60 " + (peak - 6) + " 100 " + edge + " L100 178 Z");
+  const stream = hgNode.querySelector("#hg-stream");
+  stream.style.display = left > 0 ? "" : "none";
+  stream.setAttribute("y2", peak);
+  stream.setAttribute("stroke-dashoffset", String(-(Date.now() / 60) % 7));
+  const secs = Math.ceil(left / 1000);
+  const time = hgNode.querySelector("#hg-time");
+  time.textContent = fmtCountdown(left);
+  time.classList.toggle("urgent", secs <= 10);
+  hgNode.querySelector("#hg-label").textContent = left > 0 ? "left to talk, then one minute to vote" : "Time is up. The vote is opening…";
+}
+
 function rtCountText() {
   if (!rt) return "";
   const left = msLeft(rt.stage_ends_at);
   const t = isFinite(left) ? fmtCountdown(left) : "";
   switch (rt.status) {
     case "gathering": return isFinite(left) ? "The discussion starts when everyone is seated, or in " + t : "The discussion starts when everyone is seated.";
-    case "discussion": return "Discussion ends in " + t + ", then one minute to vote";
+    case "discussion": return "";   // the hourglass shows the time
     case "voting": return isFinite(left) ? "Voting closes in " + t : "No time limit. The host will close the voting.";
     case "pleas": {
       const slotEnd = new Date(rt.stage_started_at).getTime() + (rt.tied.indexOf(pleaSpeaker()) + 1) * rt.plea_s * 1000;
@@ -1839,6 +1947,10 @@ function drawRT() {
     c.appendChild(el("p", "", rt.status === "gathering"
       ? "Take your seat in the round table chat. When everyone is seated, you will have five minutes to talk, then one minute to vote."
       : "Talk it through in the round table chat. When the discussion ends, you will have one minute to vote."));
+    if (rt.status === "discussion") {
+      c.appendChild(hourglassNode()); updateHourglass();
+      if (host) { const f = el("button", "ghost", "Finish the discussion now"); f.onclick = finishDiscussion; c.appendChild(f); }
+    }
     const b = el("button", "", "Go to the round table chat");
     b.onclick = openRT;
     c.appendChild(b);
