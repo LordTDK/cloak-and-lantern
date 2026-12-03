@@ -129,6 +129,8 @@
   #roster h3 { margin:0; font-size:.85em; letter-spacing:.1em; text-transform:uppercase; color:var(--gold); font-weight:normal; }
 
   select { font:inherit; font-size:16px; padding:10px; border-radius:6px; border:1px solid var(--gold); min-height:44px; background:#0b1a12; color:var(--cream); }
+  #forecast { display:none; padding:4px 12px; font-size:.78em; color:#cfc6a8; border-bottom:1px solid rgba(217,164,65,.35); background:#0c1d14; }
+  #forecast b { color:var(--gold); font-weight:normal; font-variant-numeric:tabular-nums; }
   #clockline { display:none; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:6px 12px; font-size:.85em; border-bottom:1px solid var(--gold); background:#0f2218; }
   #clockline.phase-day { border-left:5px solid var(--gold); }
   #clockline.phase-roundtable { border-left:5px solid #c0392b; }
@@ -315,6 +317,7 @@
   </div>
   <div class="card">
     <h2 id="lb-count"></h2>
+    <small id="lb-length"></small>
     <div id="lb-list" class="candles" role="list"></div>
   </div>
   <div id="lb-host">
@@ -340,6 +343,7 @@
   <div class="card">
     <small id="hc-status"></small>
     <small id="hc-clock"></small>
+    <small id="hc-forecast"></small>
     <small>Join code</small>
     <div id="hc-code" class="bigcode"></div>
   </div>
@@ -394,6 +398,7 @@
       <small id="who"></small>
     </div>
     <div id="clockline"><span id="cl-phase"></span><span id="cl-count"></span></div>
+    <div id="forecast"></div>
     <div id="clockbar">
       <span>Ready for the days to begin? Start the daily clock and the castle will move through the open day, the round table and the night.</span>
       <select id="cb-mode" aria-label="Clock mode">
@@ -581,12 +586,14 @@ async function leaveGame(force) {
   if (!force) {
     const msg = (host && game.status === "active")
       ? "Step back from playing? You will stop taking part and can no longer chat or vote. As host you can still watch, send the letters and close the game."
-      : "Leave this game? You will lose your place and your messages will be removed.";
+      : game.status === "active"
+        ? "Leave the game for good? You will become a ghost: you can still watch everything, but you can never take part again."
+        : "Leave this game? You will lose your place and your messages will be removed.";
     if (!confirm(msg)) return;
   }
   const { error } = await db.rpc("leave_game", { p_game: game.id });
   if (error) return alert(error.message);
-  if (host && game.status === "active") {
+  if (game.status === "active") {
     await loadPlayers();
     if (players[me.id]) me = players[me.id];
     showPane(curPane());
@@ -735,6 +742,7 @@ async function openConsole(g) {
   updateHostUI();
   renderConsole();
   loadMission();
+  loadForecast();
   tickClock();
 }
 
@@ -804,10 +812,10 @@ function updateHostUI() {
   const host = !!game && game.host_id === userId;
   const open = !!game && game.status !== "closed";
   document.querySelectorAll(".closebtn").forEach(b => { b.style.display = host && open ? "" : "none"; });
-  const canLeave = !!game && !!me && (game.status === "lobby" || (game.status === "active" && host && me.alive));
+  const canLeave = !!game && !!me && (game.status === "lobby" || (game.status === "active" && me.alive));
   document.querySelectorAll(".leavebtn").forEach(b => {
     b.style.display = canLeave ? "" : "none";
-    b.textContent = (host && game.status === "active") ? "Step back from playing" : "Leave game";
+    b.textContent = game && game.status === "active" ? (host ? "Step back from playing" : "Leave the game for good") : "Leave game";
   });
 }
 
@@ -846,6 +854,7 @@ async function beginChat() {
   loadMission();
   loadRT();
   loadNight();
+  loadForecast();
   updateGold();
   updateClockUI();
   tickClock();
@@ -859,6 +868,7 @@ function renderLobby() {
   $("lb-code").textContent = game.join_code;
   $("lb-count").textContent = list.length === 1 ? "1 player has joined" : list.length + " players have joined";
   renderCandles(list);
+  $("lb-length").textContent = list.length >= 2 ? lengthText(list.length) : "";
   const iAmHost = game.host_id === userId;
   $("lb-host").style.display = iAmHost ? "flex" : "none";
   $("lb-wait").style.display = iAmHost ? "none" : "block";
@@ -915,7 +925,8 @@ function onGameUpdate(g) {
   if (phaseChanged && g.phase === "night" && myRole === "traitor" && me && me.alive && !hostOnly) {
     alertUser("The Traitors\u2019 Room is open", "Night has fallen. Choose tonight\u2019s victim.", "night");
   }
-  if (phaseChanged) setTimeout(loadNight, 800);
+  if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); }
+  else if (game && (game.clock_mode !== g.clock_mode || game.status !== g.status)) setTimeout(loadForecast, 800);
   game = g;
   updateDealBar();
   updateHostUI();
@@ -1068,6 +1079,7 @@ function subscribe() {
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "room_members" }, () => loadRooms())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
       loadPlayers().then(() => {
+        loadForecast();
         if (me && players[me.id]) { me = players[me.id]; showPane(curPane()); updateHostUI(); }
         if (hostOnly) renderConsole();
         else if (!chatStarted) renderLobby();
@@ -1951,6 +1963,56 @@ async function peekTraitors() {
   box.appendChild(pre);
 }
 
+
+/* ---------- How long will the game last? ---------- */
+const ENDGAME_AT = 4;           // the end game begins at the first round table with this many players or fewer
+let forecast = null;
+function daysForPlayers(n) {
+  let a = n, d = 1;
+  for (let g = 0; g < 60; g++) { if (a <= ENDGAME_AT) return d; a -= 1; a -= 1; d += 1; }
+  return d;
+}
+function lengthText(n) {
+  const d = daysForPlayers(n);
+  return "With " + n + " players, a game lasts about " + d + (d === 1 ? " day" : " days") +
+    ". Each day one player is banished and one is murdered, until " + ENDGAME_AT + " or fewer remain for the final round table.";
+}
+async function loadForecast() {
+  if (!game || game.status !== "active") { forecast = null; renderForecast(); return; }
+  const { data } = await db.rpc("game_forecast", { p_game: game.id });
+  forecast = data || null;
+  renderForecast();
+}
+function fmtLong(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  if (d > 0) return d + "d " + h + "h " + m + "m";
+  return (h > 0 ? h + "h " : "") + m + "m " + String(s).padStart(2, "0") + "s";
+}
+function forecastText() {
+  if (!forecast) return "";
+  if (!forecast.end_at) {
+    const n = forecast.round_tables_left;
+    return "\u231B About " + n + " round table" + (n === 1 ? "" : "s") + " to go (" + forecast.alive + " players left).";
+  }
+  const left = new Date(forecast.end_at).getTime() - serverNow();
+  const day = new Date(forecast.end_at).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  const last = forecast.days_left <= 0 ? "final round table tonight" : "final round table day " + forecast.final_day + " (" + day + ")";
+  return "\u231B Game ends in <b>" + fmtLong(left) + "</b> \u00b7 " + last + " \u00b7 " + forecast.alive + " left";
+}
+function renderForecast() {
+  const bar = $("forecast");
+  const txt = forecastText();
+  const live = !!txt && (chatStarted || hostOnly);
+  if (bar) {
+    bar.style.display = live && !hostOnly ? "block" : "none"; bar.innerHTML = txt;
+    bar.title = forecast && forecast.end_at ? "An estimate: one player is banished each round table and one murdered each night, until " + ENDGAME_AT + " or fewer remain. Ends " + new Date(forecast.end_at).toLocaleString() : "";
+  }
+  const hc = $("hc-forecast");
+  if (hc) hc.innerHTML = hostOnly ? txt : "";
+}
+setInterval(renderForecast, 1000);
+
 /* ---------- The gold pot ---------- */
 function updateGold() {
   const chip = $("goldchip");
@@ -2157,6 +2219,8 @@ start();
     <button type="button" class="ghost" onclick="testCall('test_bots_chat')">A bot speaks in the Hall</button>
     <button type="button" class="ghost" onclick="showTestRoles()">Show everyone&rsquo;s role</button>
     <button type="button" class="ghost" onclick="peekTraitors()">Peek into the Traitors&rsquo; Room</button>
+    <button type="button" class="ghost" onclick="testCall('test_bot_leave', { p_traitor: false })">A bot leaves the game</button>
+    <button type="button" class="ghost" onclick="testCall('test_bot_leave', { p_traitor: true })">A bot Traitor leaves the game</button>
     <div id="tp-roles"></div>
   </div>
   <div id="tp-out" aria-live="polite"></div>
