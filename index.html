@@ -159,7 +159,22 @@
   .coin3d { width:min(240px, 70%); aspect-ratio:1; perspective:900px; position:relative; margin-bottom:18px; }
   .coin { position:absolute; inset:0; transform-style:preserve-3d; }
   .coin .face { position:absolute; inset:0; width:100%; height:100%; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:50%; }
-  .coin .face.back { transform:rotateY(180deg); }
+  .coin .face.front, .coin .triface.front { transform:translateZ(var(--half)); }
+  .coin .face.back, .coin .triface.back { transform:rotateY(180deg) translateZ(var(--half)); }
+  /* the coin's thickness: a stack of thin gold discs between the two faces, so the rim shows as it turns */
+  .coin3d { --half:9px; }
+  .coin .edge { position:absolute; inset:.6%; border-radius:50%; pointer-events:none;
+    background:radial-gradient(circle, #6b4a17 0 60%, #a87b2c 75%, #e2b65a 92%, #8a6420 100%); }
+  .coin .edge:nth-child(odd) { background:radial-gradient(circle, #5a3e12 0 60%, #8f6624 75%, #c99a42 92%, #6e4e18 100%); }
+  .coin .rim { position:absolute; top:.6%; bottom:.6%; left:calc(50% - var(--half)); width:calc(var(--half) * 2); pointer-events:none;
+    transform:rotateY(90deg); border-radius:40% / 4%;
+    background:repeating-linear-gradient(to bottom, #e2b65a 0 2px, #8a6420 2px 4px), #b8892f;
+    background-blend-mode:multiply; }
+  .coin .shine { position:absolute; inset:0; border-radius:50%; pointer-events:none; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+    background:radial-gradient(circle at 32% 26%, rgba(255,250,225,.38), rgba(255,250,225,0) 42%),
+               radial-gradient(circle, rgba(0,0,0,0) 62%, rgba(0,0,0,.28) 97%); }
+  .coin .shine.front { transform:translateZ(calc(var(--half) + .5px)); }
+  .coin .shine.back { transform:rotateY(180deg) translateZ(calc(var(--half) + .5px)); }
   .coin3d::after { content:""; position:absolute; left:12%; right:12%; bottom:-8%; height:8%; border-radius:50%; background:rgba(0,0,0,.35); filter:blur(6px); z-index:-1; }
   @keyframes coinspin { from { transform:rotateY(0deg); } to { transform:rotateY(4320deg); } }
   @keyframes coinlift { 0% { transform:translateY(0) scale(.85); } 8% { transform:translateY(-14px) scale(1); } 85% { transform:translateY(-6px) scale(1); } 100% { transform:translateY(0) scale(1); } }
@@ -252,8 +267,9 @@
   .mpick.sel small { color:#ffd6cf; }
   .tp-peek { white-space:pre-wrap; font-size:.8em; color:#d9ccff; margin:0; font-family:inherit; }
   /* Three-faced morning coin and the recruitment offer */
-  .coin3d.tri .triface { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; will-change:transform; }
-  .coin3d.spinning .triface { animation:coinland 1.4s ease-out var(--spin) both; }
+  .coin3d.tri .triface { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+  .coin3d.tri .coin { will-change:transform; }
+  .coin3d.spinning .triface.front { animation:coinland 1.4s ease-out var(--spin) both; }
   .offer { display:flex; flex-direction:column; gap:8px; text-align:left; width:100%; border-top:1px dashed rgba(42,33,24,.35); padding-top:10px; }
   .offer b { font-size:1.05em; }
   .offerrow { display:flex; gap:8px; flex-wrap:wrap; }
@@ -1505,12 +1521,24 @@ async function openLetter(id, envEl) {
 /* A two-faced coin. "front" is the true face it lands on; "back" is what flickers past while it spins.
    Pass the elements that should only appear once it has landed as "after".
    Reused later for murder and recruitment letters. */
+const COIN_LAYERS = 22;
+function addCoinEdge(coin) {
+  for (let i = 0; i < COIN_LAYERS; i++) {
+    const d = el("div", "edge");
+    const z = -1 + (2 * (i + 0.5)) / COIN_LAYERS;          // spread evenly between the two faces
+    d.style.transform = "translateZ(calc(var(--half) * " + z.toFixed(3) + "))";
+    coin.appendChild(d);
+  }
+  coin.appendChild(el("div", "rim"));                       // a solid strip, seen when the coin is edge-on
+}
+function addCoinShine(coin) { coin.appendChild(el("div", "shine front")); coin.appendChild(el("div", "shine back")); }
 function buildCoin(front, back, alt, revealId, after) {
   const wrap = document.createElement("div"); wrap.className = "coin3d";
   const coin = document.createElement("div"); coin.className = "coin";
+  addCoinEdge(coin);
   const f = document.createElement("img"); f.className = "face front"; f.src = front; f.alt = alt;
   const b = document.createElement("img"); b.className = "face back"; b.src = back; b.alt = "";
-  coin.appendChild(f); coin.appendChild(b); wrap.appendChild(coin);
+  coin.appendChild(f); coin.appendChild(b); addCoinShine(coin); wrap.appendChild(coin);
   const started = reveals[revealId];
   const spin = reducedMotion() ? 0 : SPIN_MS;
   const elapsed = started ? Date.now() - started : Infinity;
@@ -2381,8 +2409,12 @@ const TRI_ALT = { murdered: "A ghost: you have been murdered", survived: "A gold
 TRI_ORDER.forEach(k => { const i = new Image(); i.src = TRI_FACES[k]; });
 function buildTriCoin(finalKind, revealId, after) {
   const wrap = el("div", "coin3d tri");
-  const img = el("img", "triface"); img.alt = TRI_ALT[finalKind]; img.src = TRI_FACES[finalKind];
-  wrap.appendChild(img);
+  const coin = el("div", "coin");
+  addCoinEdge(coin);
+  const img = el("img", "triface front"); img.alt = TRI_ALT[finalKind]; img.src = TRI_FACES[finalKind];
+  const back = el("img", "triface back"); back.alt = ""; back.src = TRI_FACES[finalKind];
+  coin.appendChild(img); coin.appendChild(back); addCoinShine(coin);
+  wrap.appendChild(coin);
   const spin = reducedMotion() ? 0 : SPIN_MS;
   const started = reveals[revealId];
   const elapsed0 = started ? Date.now() - started : Infinity;
@@ -2404,9 +2436,9 @@ function buildTriCoin(finalKind, revealId, after) {
     const angle = p * total;
     const half = Math.floor(angle / 180);
     const phi = (angle % 180) - 90;                       // -90 edge-on ... 0 face-on ... 90 edge-on
-    if (half !== shown) { shown = half; img.src = TRI_FACES[TRI_ORDER[(half + offset) % 3]]; }
-    img.style.transform = "rotateY(" + (t >= 1 ? 0 : phi) + "deg)";
-    if (t < 1) requestAnimationFrame(frame); else img.src = TRI_FACES[finalKind];
+    if (half !== shown) { shown = half; img.src = back.src = TRI_FACES[TRI_ORDER[(half + offset) % 3]]; }
+    coin.style.transform = "rotateY(" + (t >= 1 ? 0 : phi) + "deg)";
+    if (t < 1) requestAnimationFrame(frame); else img.src = back.src = TRI_FACES[finalKind];
   };
   requestAnimationFrame(frame);
   return wrap;
