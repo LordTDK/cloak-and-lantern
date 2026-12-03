@@ -175,7 +175,10 @@
   }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
-  .goldchip::before { content:""; width:12px; height:12px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #ffe08a, #b07d1e); box-shadow:0 0 4px rgba(217,164,65,.7); }
+  .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
+  .goldicon { display:flex; align-items:center; justify-content:center; gap:10px; }
+  .goldicon::before { width:34px; height:34px; margin:0; }
+  .potline { color:var(--gold); font-size:1.1em; justify-content:flex-start; }
   @keyframes goldup { 0% { transform:scale(1); } 40% { transform:scale(1.25); background:rgba(217,164,65,.35); } 100% { transform:scale(1); } }
   .goldchip.up { animation:goldup .9s ease-out; }
   #mission { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; align-items:center; }
@@ -266,7 +269,7 @@
     <div id="hc-list" class="chips"></div>
   </div>
   <div class="card" id="hc-mcard" style="display:none">
-    <h2 id="hc-gold"></h2>
+    <h2 id="hc-gold" class="goldicon"></h2>
     <small id="hc-mission"></small>
     <button id="hc-mstart" onclick="startMission()">Start today's mission</button>
     <button id="hc-mend" class="ghost" onclick="endMission()">End the mission now</button>
@@ -307,7 +310,7 @@
     <div id="head">
       <button id="menu" class="ghost" onclick="openDrawer()" aria-label="Rooms">&#9776;<span id="menudot"></span></button>
       <h2 id="rname"></h2>
-      <span id="goldchip" class="goldchip" title="The pot"></span>
+      <span id="goldchip" class="goldchip" title="The pot" aria-label="Gold in the pot"></span>
       <button id="peoplebtn" class="ghost" onclick="toggleRoster()">People</button>
       <small id="who"></small>
     </div>
@@ -1324,6 +1327,7 @@ function renderMission() {
       c.appendChild(el("small", "", mission.answered + " of " + mission.total + " players have answered"));
     } else {
       c.appendChild(el("p", "", mission.solved + " of " + mission.total + " riddles were solved, adding " + mission.gold_won.toLocaleString() + " gold to the pot."));
+      c.appendChild(el("div", "goldicon potline", "The pot now holds " + (game.gold || 0).toLocaleString() + " gold"));
     }
     box.appendChild(c);
 
