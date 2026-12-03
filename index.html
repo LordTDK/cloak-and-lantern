@@ -79,8 +79,12 @@
   .letter h3 { margin:0; font-size:1.15em; }
   .letter small { opacity:.7; }
   .letter .body { white-space:pre-wrap; line-height:1.5; }
-  .letter.sealed { align-items:center; text-align:center; background:#e8d9ad; }
-  .letter.sealed button { width:100%; }
+  .letter.sealed { align-items:center; text-align:center; background:transparent; color:var(--cream); border:none; padding:8px 4px 16px; gap:12px; }
+  .letter.sealed h3 { color:var(--gold); font-weight:normal; letter-spacing:.08em; }
+  .letter.sealed button { width:100%; max-width:360px; }
+  .envelope { width:100%; max-width:420px; height:auto; cursor:pointer; filter:drop-shadow(0 8px 16px rgba(0,0,0,.6)); animation:envbob 3.2s ease-in-out infinite; }
+  @keyframes envbob { 0%,100% { transform:translateY(0) rotate(-1deg); } 50% { transform:translateY(-6px) rotate(1deg); } }
+  @media (prefers-reduced-motion: reduce) { .envelope { animation:none; } }
   .seal { width:56px; height:56px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #c0392b, #7a1a12); box-shadow:0 2px 6px rgba(0,0,0,.4); }
 
   #peoplebtn { display:none; padding:6px 12px; min-height:36px; }
@@ -1014,12 +1018,14 @@ function renderLetters() {
     const c = document.createElement("div");
     c.className = "letter " + l.kind + (l.read_at ? "" : " sealed");
     if (!l.read_at) {
-      const seal = document.createElement("img"); seal.className = "sealimg"; seal.src = LOGOS.seal; seal.alt = "";
       const h = document.createElement("h3"); h.textContent = "Special delivery";
-      const t = document.createElement("span"); t.textContent = "A sealed letter is waiting for you.";
+      const env = document.createElement("img"); env.className = "envelope"; env.src = "envelope.webp";
+      env.alt = "A sealed envelope"; env.width = 720; env.height = 458;
+      env.onclick = () => openLetter(l.id);
+      const t = document.createElement("span"); t.textContent = "A sealed letter is waiting for you. Make sure nobody is looking over your shoulder.";
       const b = document.createElement("button"); b.textContent = "Break the seal";
       b.onclick = () => openLetter(l.id);
-      c.appendChild(seal); c.appendChild(h); c.appendChild(t); c.appendChild(b);
+      c.appendChild(h); c.appendChild(env); c.appendChild(t); c.appendChild(b);
     } else {
       const h = document.createElement("h3"); h.textContent = l.title;
       const sm = document.createElement("small");
