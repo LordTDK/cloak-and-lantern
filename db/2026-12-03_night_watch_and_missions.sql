@@ -254,3 +254,8 @@ end $$;
 revoke execute on function _after_night_delivered() from public, anon, authenticated;
 revoke execute on function whisper(uuid, uuid, text), start_mission(uuid, text), submit_mission_game(bigint, boolean, int) from public, anon;
 grant execute on function whisper(uuid, uuid, text), start_mission(uuid, text), submit_mission_game(bigint, boolean, int) to authenticated;
+
+-- ---------- host-led days need a mission (host_ready_requires_mission, test_skip_requires_mission) ----------
+-- _host_ready: during the day, also returns 'Start today''s mission first. The day cannot end without one.'
+--   unless a mission for g.day has status 'done'.
+-- test_skip (host mode): refuses to leave the day while no mission has been started today.
