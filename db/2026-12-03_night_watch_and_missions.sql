@@ -265,3 +265,6 @@ grant execute on function whisper(uuid, uuid, text), start_mission(uuid, text), 
 -- pg_cron job 'tick-roundtables' runs it every 5 seconds, so stages change on time even if every phone is asleep.
 -- rt_finish_now(p_game): the host ends the discussion early and the vote opens.
 -- (Not yet applied: a daily clean-up of cron.job_run_details, which grows by ~17,000 rows a day.)
+
+-- ---------- no chat before the morning letter (no_chat_before_morning_letter) ----------
+-- chat_open_for_room(): returns false while the player has an unread survived/murdered/recruited letter.

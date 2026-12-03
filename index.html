@@ -57,6 +57,9 @@
   .m b { display:block; font-size:.8em; opacity:.7; }
   #send { display:flex; gap:8px; padding:10px; padding-bottom:calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--gold); }
   #send input { flex:1; min-width:0; }
+  #send.rtsend { background:#2a1c0a; border-top:2px solid var(--gold); box-shadow:0 -6px 18px rgba(217,164,65,.25); padding-top:12px; }
+  #send.rtsend input { font-size:1.1em; min-height:52px; border:2px solid var(--gold); background:#120c04; }
+  #send.rtsend button { min-height:52px; font-size:1.05em; padding:0 20px; }
   .room { text-align:left; background:transparent; color:var(--cream); border:1px solid transparent; }
   .room.sel { border-color:var(--gold); color:var(--gold); }
   #newroom { display:none; background:var(--bg); border:1px solid var(--gold); border-radius:8px; padding:10px; flex-direction:column; gap:6px; }
@@ -292,12 +295,17 @@
   #rtbar b { color:var(--gold); font-weight:normal; letter-spacing:.04em; }
   #rtbar button { align-self:flex-start; min-height:36px; padding:6px 12px; }
   .hourglass { display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 0; }
-  .hourglass svg { width:auto; height:min(30vh, 220px); filter:drop-shadow(0 0 14px rgba(240,190,90,.25)); }
+  .hourglass svg { width:auto; height:min(20vh, 140px); filter:drop-shadow(0 0 14px rgba(240,190,90,.25)); }
+  /* above the round table chat the hourglass is compact, so the conversation has the room */
+  #rtbar .hourglass { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:12px; align-items:center; padding:0; }
+  #rtbar .hourglass svg { height:72px; grid-row:1 / span 2; }
+  #rtbar .hg-time { font-size:1.9em; align-self:end; }
+  #rtbar .hg-label { text-align:left; align-self:start; }
   .hg-time { font-size:2.4em; color:var(--gold); font-variant-numeric:tabular-nums; letter-spacing:.04em; line-height:1.1; }
   .hg-time.urgent { color:#ff7a6a; animation:hgpulse 1s steps(2) infinite; }
   .hg-label { font-size:.85em; opacity:.8; text-align:center; }
   @keyframes hgpulse { 50% { opacity:.55; } }
-  #rtbar .hourglass + button { align-self:center; }
+  #rtbar .hourglass + button { align-self:flex-start; }
   /* Choosing how the game runs */
   .modepick { border:1px solid rgba(217,164,65,.5); border-radius:8px; padding:8px 10px; margin:0; display:flex; flex-direction:column; gap:8px; }
   .modepick legend { color:var(--gold); padding:0 4px; font-size:.95em; }
@@ -741,8 +749,12 @@ function hostLed() { return !!game && game.status === "active" && game.clock_mod
 function rtActive() { return !!rt && rt.status !== "done"; }
 function roomsOpen() { return !rtActive() && (!phasesOn() || game.phase === "day"); }
 
+function unreadMorningLetter() {
+  return letters.some(l => !l.read_at && ["survived", "murdered", "recruited"].includes(l.kind));
+}
 function lockReason(room) {
   if (!room) return "";
+  if (phasesOn() && unreadMorningLetter()) return "Open your morning letter before you speak.";
   if (rtActive()) {
     if (room.kind !== "roundtable") return "Every other room is closed while the round table sits.";
     if (rt.status === "gathering" || rt.status === "discussion") return "";
@@ -765,7 +777,9 @@ function applyLock() {
   const why = lockReason(currentRoom());
   $("text").disabled = !!why;
   $("send").querySelector("button").disabled = !!why;
-  $("text").placeholder = why || "Say something...";
+  const rtChat = !!currentRoom() && currentRoom().kind === "roundtable" && rtTalking();
+  $("text").placeholder = why || (rtChat ? "Speak to the round table…" : "Say something...");
+  $("send").classList.toggle("rtsend", rtChat && !why);
   const closedRooms = !roomsOpen();
   $("newroombtn").disabled = closedRooms;
   $("newroombtn").title = closedRooms ? "New rooms can only be made during the open day." : "";
@@ -1378,6 +1392,7 @@ async function loadLetters() {
   if (viewingLetters) renderLetters();
   loadRooms();
   refreshGoneMarks();
+  applyLock();
 }
 
 function renderLetters() {
