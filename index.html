@@ -1806,12 +1806,15 @@ async function testCall(fn, extra) {
 function setAutoBots(on) {
   $("tp-auto").checked = !!on;
   if (on && !autoBots) {
-    autoBots = setInterval(async () => {
+    const run = async () => {
       if (!testHost() || game.status !== "active") return;
-      const { data } = await db.rpc("test_bots_act", { p_game: game.id });
-      if (data && !/nothing to do/.test(data)) $("tp-out").textContent = "Auto: " + data;
-    }, 6000);
-  } else if (!on && autoBots) { clearInterval(autoBots); autoBots = null; }
+      const { data, error } = await db.rpc("test_bots_auto", { p_game: game.id });
+      const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      $("tp-out").textContent = "Auto (" + t + "): " + (error ? error.message : data);
+    };
+    autoBots = setInterval(run, 5000);
+    run();
+  } else if (!on && autoBots) { clearInterval(autoBots); autoBots = null; $("tp-out").textContent = "Automatic bots stopped."; }
 }
 async function showTestRoles() {
   const box = $("tp-roles");
@@ -2027,7 +2030,7 @@ start();
   </div>
   <div id="tp-game" class="tp-sec">
     <button type="button" onclick="testCall('test_bots_act')">Bots take their turn</button>
-    <label class="tp-auto"><input type="checkbox" id="tp-auto" onchange="setAutoBots(this.checked)"> Bots act by themselves every few seconds</label>
+    <label class="tp-auto"><input type="checkbox" id="tp-auto" onchange="setAutoBots(this.checked)"> Bots act and chat by themselves every 5 seconds</label>
     <button type="button" onclick="testCall('test_skip')">Skip to the next stage</button>
     <button type="button" class="ghost" onclick="testCall('test_bots_chat')">A bot speaks in the Hall</button>
     <button type="button" class="ghost" onclick="showTestRoles()">Show everyone&rsquo;s role</button>
