@@ -263,6 +263,16 @@
   .offerrow button { flex:1 1 160px; }
   .offerrow button.ghost { color:var(--ink); border-color:var(--ink); }
   .offer.accepted b { color:#7a1a14; }
+  /* Host-led advance bar and the round table bar */
+  #advbar { display:none; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:8px 12px; background:#1c1533; border-bottom:1px solid #b49cff; font-size:.85em; }
+  #advbar span { flex:1 1 180px; color:#d9ccff; }
+  #advbar button { background:#b49cff; border-color:#b49cff; color:#1c1533; }
+  #advbar button:disabled { opacity:.45; }
+  #hc-adv { flex-direction:column; gap:6px; }
+  #rtbar { display:none; flex-direction:column; gap:6px; padding:8px 12px; background:#1f1508; border-bottom:1px solid var(--gold); font-size:.9em; }
+  #rtbar .rtb-top { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:baseline; }
+  #rtbar b { color:var(--gold); font-weight:normal; letter-spacing:.04em; }
+  #rtbar button { align-self:flex-start; min-height:36px; padding:6px 12px; }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
@@ -353,6 +363,7 @@
     <small id="hc-status"></small>
     <small id="hc-clock"></small>
     <small id="hc-forecast"></small>
+    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <small>Join code</small>
     <div id="hc-code" class="bigcode"></div>
   </div>
@@ -370,8 +381,9 @@
   <button id="hc-start" onclick="hostStart()">Start the game</button>
   <button id="hc-deal" onclick="dealRoles()">Send the letters</button>
   <select id="hc-mode" aria-label="Clock mode" style="display:none">
-    <option value="real">Real time (7 AM, 8 PM, 10 PM)</option>
-    <option value="fast">Fast test (6-minute days)</option>
+    <option value="host">Host-led (no clocks: you move the game on)</option>
+    <option value="real">Real time (9 AM, 8 PM, 10 PM)</option>
+    <option value="fast">Fast test (8-minute days)</option>
   </select>
   <button id="hc-startclock" style="display:none" onclick="startClock('hc-mode')">Start the clock</button>
   <button id="hc-skip" class="ghost" style="display:none" onclick="skipPhase()">Skip to next phase (test)</button>
@@ -408,13 +420,16 @@
     </div>
     <div id="clockline"><span id="cl-phase"></span><span id="cl-count"></span></div>
     <div id="forecast"></div>
+    <div id="advbar"><span id="adv-why"></span><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="rtbar"></div>
     <div id="clockbar">
-      <span>Ready for the days to begin? Start the daily clock and the castle will move through the open day, the round table and the night.</span>
+      <span>Ready for the days to begin? Choose how the game moves through the open day, the round table and the night.</span>
       <select id="cb-mode" aria-label="Clock mode">
-        <option value="real">Real time (7 AM, 8 PM, 10 PM)</option>
-        <option value="fast">Fast test (6-minute days)</option>
+        <option value="host">Host-led (no clocks: you move the game on)</option>
+        <option value="real">Real time (9 AM, 8 PM, 10 PM)</option>
+        <option value="fast">Fast test (8-minute days)</option>
       </select>
-      <button onclick="startClock()">Start the clock</button>
+      <button onclick="startClock()">Begin day 1</button>
     </div>
     <div id="dealbar"><span>Has everyone had a chance to talk? Send out the sealed letters that tell each player whether they are Faithful or a Traitor.</span><button onclick="dealRoles()">Send the letters</button></div>
     <div id="outbar">&#x1F47B; You are a ghost. You can watch everything that happens in the castle, but you can no longer speak, vote or take part.</div>
@@ -630,20 +645,28 @@ function clockOn() {
   return !!game && game.status === "active" && !!game.clock_mode && game.clock_mode !== "off" && !!game.phase_ends_at;
 }
 
-function roomsOpen() { return !clockOn() || game.phase === "day"; }
+function phasesOn() { return !!game && game.status === "active" && ["real", "fast", "host"].includes(game.clock_mode); }
+function hostLed() { return !!game && game.status === "active" && game.clock_mode === "host"; }
+function rtActive() { return !!rt && rt.status !== "done"; }
+function roomsOpen() { return !rtActive() && (!phasesOn() || game.phase === "day"); }
 
 function lockReason(room) {
-  if (rt && rt.status === "pleas" && room) {
-    if (room.kind !== "hall") return "Private rooms are closed while the pleas are heard.";
-    const sp = pleaSpeaker();
-    if (!me || sp !== me.id) return "Only " + nameOf(sp) + " may speak now. Listen to their plea.";
-    return "";
+  if (!room) return "";
+  if (rtActive()) {
+    if (room.kind !== "roundtable") return "Every other room is closed while the round table sits.";
+    if (rt.status === "gathering" || rt.status === "discussion") return "";
+    if (rt.status === "pleas") {
+      const sp = pleaSpeaker();
+      return (!me || sp !== me.id) ? "Only " + nameOf(sp) + " may speak now. Listen to their plea." : "";
+    }
+    return "The round table is silent while the votes are cast and counted.";
   }
-  if (!clockOn() || !room) return "";
+  if (room.kind === "roundtable") return "This chat opens when the round table gathers.";
+  if (!phasesOn()) return "";
   if (game.phase === "dawn") return "The castle is silent until the morning letters arrive.";
   if (room.kind === "traitors") return game.phase === "night" ? "" : "The Traitors\u2019 Room only opens at night.";
   if (game.phase === "night") return "All rooms are closed until morning.";
-  if (game.phase === "roundtable" && room.kind !== "hall") return "Private rooms are closed during the round table. Use the Hall.";
+  if (game.phase === "roundtable" && room.kind !== "hall") return "Private rooms are closed during the round table.";
   return "";
 }
 
@@ -666,6 +689,13 @@ function fmtCountdown(ms) {
 
 function tickClock() {
   const line = $("clockline");
+  if (hostLed() && (chatStarted || hostOnly)) {
+    const label = "Day " + game.day + " \u00b7 " + PHASES[game.phase].name;
+    line.className = "phase-" + game.phase; line.style.display = "flex";
+    $("cl-phase").textContent = label; $("cl-count").textContent = "Host-led";
+    if (hostOnly) $("hc-clock").textContent = label + " \u00b7 host-led";
+    return;
+  }
   const live = clockOn() && (chatStarted || hostOnly);
   if (!live) {
     line.style.display = "none";
@@ -864,6 +894,7 @@ async function beginChat() {
   loadRT();
   loadNight();
   loadForecast();
+  loadStageStatus();
   updateGold();
   updateClockUI();
   tickClock();
@@ -934,7 +965,7 @@ function onGameUpdate(g) {
   if (phaseChanged && g.phase === "night" && myRole === "traitor" && me && me.alive && !hostOnly) {
     alertUser("The Traitors\u2019 Room is open", "Night has fallen. Choose tonight\u2019s victim.", "night");
   }
-  if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); }
+  if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
   else if (game && (game.clock_mode !== g.clock_mode || game.status !== g.status)) setTimeout(loadForecast, 800);
   game = g;
   updateDealBar();
@@ -984,11 +1015,11 @@ async function loadRooms() {
   box.appendChild(mb);
   const rNew = rtNeedsMe();
   const rb = document.createElement("button");
-  rb.className = "room" + (viewingRT ? " sel" : "") + (rNew ? " new" : "");
+  rb.className = "room" + (viewingRT || (rtRoom() && current === rtRoom().id) ? " sel" : "") + (rNew ? " new" : "");
   rb.textContent = "\u2696 Round Table" + rtLabel();
   rb.onclick = openRT;
   box.appendChild(rb);
-  rooms.forEach(r => {
+  rooms.filter(r => r.kind !== "roundtable").forEach(r => {
     const b = document.createElement("button");
     b.className = "room" + (r.id === current ? " sel" : "") + (unread.has(r.id) ? " new" : "");
     b.textContent = roomLabel(r);
@@ -1083,6 +1114,7 @@ function subscribe() {
       onRTChange(p.new, p.eventType);
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "votes" }, () => loadRT())
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "rt_presence" }, () => loadRT())
     .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "murder_votes" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "recruit_offers" }, () => { loadLetters(); myRole = null; loadNight(); })
@@ -1109,6 +1141,7 @@ function roomLabel(r) {
   if (!r) return "";
   if (r.kind === "hall") return "The Hall";
   if (r.kind === "traitors") return "\u{1F5E1} Traitors\u2019 Room";
+  if (r.kind === "roundtable") return "\u2696 Round Table";
   if (r.name && r.name !== "Private room") return r.name;
   const n = otherNames(r);
   if (!n.length) return "Just you";
@@ -1117,11 +1150,11 @@ function roomLabel(r) {
 
 /* ---------- Room roster, adding people, splitting a room ---------- */
 function currentRoom() { return rooms.find(r => r.id === current); }
-function rosterIds(r) { return r.kind === "hall" ? Object.keys(players) : (roomMembers[r.id] || []); }
+function rosterIds(r) { return (r.kind === "hall" || r.kind === "roundtable") ? Object.keys(players) : (roomMembers[r.id] || []); }
 
 function updatePeopleBtn() {
   const r = currentRoom(), btn = $("peoplebtn");
-  if (!r || viewingLetters || viewingMission || viewingRT) { btn.style.display = "none"; $("roster").style.display = "none"; return; }
+  if (!r || viewingLetters || viewingMission || viewingRT || r.kind === "roundtable") { btn.style.display = "none"; $("roster").style.display = "none"; return; }
   btn.style.display = "inline-block";
   btn.textContent = "People (" + rosterIds(r).length + ")";
   if ($("roster").style.display === "flex") renderRoster();
@@ -1204,6 +1237,7 @@ function showPane(name) {
   $("mission").style.display = mi ? "flex" : "none";
   $("rt").style.display = r ? "flex" : "none";
   renderMurder();
+  renderRtBar();
   $("outbar").style.display = isOut() ? "block" : "none";
   const unreadDeath = isOut() && letters.some(l => !l.read_at && l.kind === "murdered");
   $("outbar").innerHTML = unreadDeath
@@ -1466,8 +1500,11 @@ function pleaSpeaker() {
   const i = Math.floor((serverNow() - new Date(rt.stage_started_at).getTime()) / (rt.plea_s * 1000));
   return rt.tied[Math.max(0, Math.min(rt.tied.length - 1, i))];
 }
+let rtPresence = new Set();
+function rtRoom() { return rooms.find(r => r.kind === "roundtable"); }
 function rtNeedsMe() {
   if (!rt || !me) return false;
+  if (rt.status === "gathering") return me.alive && !hostOnly && !rtPresence.has(me.id);
   if (rt.status === "voting") return rtEligible() && !myRoundVote();
   if (rt.status === "statement") return rt.banished === me.id;
   if (rt.status === "pleas") return pleaSpeaker() === me.id;
@@ -1475,7 +1512,7 @@ function rtNeedsMe() {
 }
 function rtLabel() {
   if (!rt) return "";
-  return { voting: " (voting)", revealing: " (the reveal)", pleas: " (pleas)", statement: " (final words)", final: " (final words)" }[rt.status] || "";
+  return { gathering: " (take your seat)", discussion: " (discussion)", voting: " (voting)", revealing: " (the reveal)", pleas: " (pleas)", statement: " (final words)", final: " (final words)" }[rt.status] || "";
 }
 
 async function loadRT() {
@@ -1483,9 +1520,14 @@ async function loadRT() {
   const { data } = await db.from("roundtables").select("*").eq("game_id", game.id).order("id", { ascending: false }).limit(1);
   rt = (data && data[0]) || null;
   rtVotes = [];
+  rtPresence = new Set();
   if (rt) {
     const { data: v } = await db.from("votes").select("*").eq("rt_id", rt.id).order("round").order("reveal_pos");
     rtVotes = v || [];
+    if (rt.status === "gathering") {
+      const { data: pr } = await db.from("rt_presence").select("player_id").eq("rt_id", rt.id);
+      rtPresence = new Set((pr || []).map(x => x.player_id));
+    }
   }
   if (fwSaved === null && me && !hostOnly) {
     const { data: f } = await db.from("final_words").select("body").eq("player_id", me.id).limit(1);
@@ -1495,15 +1537,22 @@ async function loadRT() {
   if (viewingRT) renderRT();
   if (chatStarted) loadRooms();
   applyLock();
+  renderRtBar();
+  if ((viewingRT || (rtRoom() && current === rtRoom().id)) && rt && rt.status === "gathering" && me && me.alive && !rtPresence.has(me.id)) takeSeat();
 }
 
 function onRTChange(row, kind) {
   const before = rt ? { id: rt.id, status: rt.status, round: rt.round } : null;
-  loadRT();
+  const watching = viewingRT || (rtRoom() && current === rtRoom().id);
+  loadRT().then(() => { if (watching && row && (!before || before.status !== row.status)) openRT(); });
   if (!row || hostOnly || !me) return;
   const fresh = !before || before.id !== row.id;
-  if (kind === "INSERT" || (fresh && row.status === "voting")) {
-    alertUser("The round table is sitting", "Cast your vote in the Round Table tab.", "rt");
+  if (kind === "INSERT" || (fresh && row.status === "gathering")) {
+    alertUser("The round table is gathering", "Take your seat at the Round Table.", "rt");
+  } else if (before && before.status !== row.status && row.status === "discussion") {
+    alertUser("The round table discussion has begun", "You have five minutes to talk.", "rt");
+  } else if (before && before.status !== row.status && row.status === "voting" && row.round === 1) {
+    alertUser("Time to vote", "You have one minute to lock in your vote.", "rt");
   } else if (before && before.status !== row.status) {
     if (row.status === "revealing") alertUser("The votes are being revealed", "Watch them at the Round Table.", "rt");
     else if (row.status === "pleas" && (row.tied || []).includes(me.id)) alertUser("The vote is tied", "You must plead your case in the Hall.", "rt");
@@ -1513,14 +1562,72 @@ function onRTChange(row, kind) {
   }
 }
 
-function openRT() {
-  current = null;
+function rtTalking() { return !!rt && ["gathering", "discussion", "pleas"].includes(rt.status); }
+async function openRT() {
   closeDrawer();
+  const room = rtRoom();
+  if (rtTalking() && room) {
+    if (current !== room.id || curPane() !== "chat") await openRoom(room.id);
+    $("rname").textContent = "Round Table";
+    if (rt.status === "gathering") takeSeat();
+    renderRtBar();
+    return;
+  }
+  showRTPane();
+}
+function showRTPane() {
+  current = null;
   showPane("rt");
   $("rname").textContent = "Round Table";
   rtShown = -1;
   renderRT();
   loadRT();
+}
+let seating = false;
+async function takeSeat() {
+  if (seating || !game || !me || !me.alive || hostOnly || rtPresence.has(me.id)) return;
+  seating = true;
+  try { await db.rpc("rt_enter", { p_game: game.id }); rtPresence.add(me.id); } catch (e) {}
+  seating = false;
+}
+
+/* The bar above the round table chat: who is seated, the discussion countdown, the plea order. */
+function renderRtBar() {
+  const bar = $("rtbar");
+  if (!bar) return;
+  const room = rtRoom();
+  const show = !!room && current === room.id && curPane() === "chat";
+  bar.style.display = show ? "flex" : "none";
+  if (!show) return;
+  bar.innerHTML = "";
+  const top = el("div", "rtb-top");
+  const title = !rt || rt.status === "done" ? "The round table is not sitting"
+    : { gathering: "Take your seat", discussion: "Discussion", pleas: "Pleas", voting: "Voting", revealing: "The reveal", statement: "Final words", final: "Final words" }[rt.status];
+  top.appendChild(el("b", "", title));
+  const cnt = el("span", "rtcount"); cnt.id = "rt-count-bar"; cnt.textContent = rtActive() ? rtCountText() : "";
+  top.appendChild(cnt);
+  bar.appendChild(top);
+  if (rt && rt.status === "gathering") {
+    const alive = Object.values(players).filter(p => p.alive);
+    const chips = el("div", "chips");
+    alive.forEach(p => chips.appendChild(el("span", "chip" + (rtPresence.has(p.id) ? " host" : ""), p.display_name)));
+    bar.appendChild(el("small", "", rtPresence.size + " of " + alive.length + " are seated"));
+    bar.appendChild(chips);
+    if (game.host_id === userId) {
+      const b = el("button", "ghost", "Start the discussion now");
+      b.onclick = async () => { if (!confirm("Start the discussion without waiting for everyone?")) return; const { error } = await db.rpc("rt_start_now", { p_game: game.id }); if (error) alert(error.message); };
+      bar.appendChild(b);
+    }
+  }
+  if (rtActive() && !rtTalking()) {
+    const b = el("button", "", "Go to the votes");
+    b.onclick = showRTPane;
+    bar.appendChild(b);
+  } else if (rtActive() && rt.status === "pleas") {
+    const b = el("button", "ghost", "See the vote");
+    b.onclick = showRTPane;
+    bar.appendChild(b);
+  }
 }
 
 async function requestRtTick() {
@@ -1537,6 +1644,8 @@ function tickRT() {
     const sp = pleaSpeaker();
     if (sp !== rtSpeaker) { rtSpeaker = sp; applyLock(); if (chatStarted) loadRooms(); if (viewingRT) renderRT(); }
   }
+  const cb = $("rt-count-bar");
+  if (cb) cb.textContent = rtCountText();
   if (!viewingRT) return;
   const c = $("rt-count");
   if (c) c.textContent = rtCountText();
@@ -1548,6 +1657,8 @@ function rtCountText() {
   const left = msLeft(rt.stage_ends_at);
   const t = isFinite(left) ? fmtCountdown(left) : "";
   switch (rt.status) {
+    case "gathering": return isFinite(left) ? "The discussion starts when everyone is seated, or in " + t : "The discussion starts when everyone is seated.";
+    case "discussion": return "Discussion ends in " + t + ", then one minute to vote";
     case "voting": return isFinite(left) ? "Voting closes in " + t : "No time limit. The host will close the voting.";
     case "pleas": {
       const slotEnd = new Date(rt.stage_started_at).getTime() + (rt.tied.indexOf(pleaSpeaker()) + 1) * rt.plea_s * 1000;
@@ -1631,7 +1742,7 @@ function drawRT() {
   if (!rt) {
     head.appendChild(el("p", "", "The round table has not sat yet. When it does, every player still in the castle votes to banish the one they believe is a Traitor."));
     if (!game.roles_dealt) head.appendChild(el("small", "", "The letters must be sent before the round table can sit."));
-    else if (clockOn()) head.appendChild(el("small", "", game.clock_mode === "real" ? "It sits each evening at 8pm." : "It sits when the round table phase begins."));
+    else if (phasesOn()) head.appendChild(el("small", "", game.clock_mode === "real" ? "It sits each evening at 8pm." : game.clock_mode === "host" ? "It sits when your host moves the game on to the round table." : "It sits when the round table phase begins."));
     box.appendChild(head);
     if (host && game.clock_mode === "off" && game.roles_dealt && !hostOnly) {
       const b = el("button", "", "Open the round table"); b.onclick = openRoundtable; head.appendChild(b);
@@ -1650,7 +1761,19 @@ function drawRT() {
   const round1 = rtVotes.filter(v => v.round === 1);
   const thisRound = rtVotes.filter(v => v.round === rt.round);
 
-  if (rt.status === "voting") {
+  if (rt.status === "gathering" || rt.status === "discussion") {
+    const c = el("div", "mcard");
+    c.appendChild(el("h3", "", rt.status === "gathering" ? "The round table is gathering" : "The discussion is under way"));
+    c.appendChild(el("p", "", rt.status === "gathering"
+      ? "Take your seat in the round table chat. When everyone is seated, you will have five minutes to talk, then one minute to vote."
+      : "Talk it through in the round table chat. When the discussion ends, you will have one minute to vote."));
+    const b = el("button", "", "Go to the round table chat");
+    b.onclick = openRT;
+    c.appendChild(b);
+    box.appendChild(c);
+  }
+
+  else if (rt.status === "voting") {
     const mine = myRoundVote();
     if (mine) {
       const c = el("div", "mcard");
@@ -1698,7 +1821,7 @@ function drawRT() {
     const sp = pleaSpeaker();
     const c = el("div", "mcard");
     c.appendChild(el("h3", "", "It is a tie"));
-    c.appendChild(el("p", "", "Each tied player pleads their case in the Hall, one at a time. Everyone else must listen in silence. Then the others vote again, choosing between only them."));
+    c.appendChild(el("p", "", "Each tied player pleads their case in the round table chat, one at a time. Everyone else must listen in silence. Then the others vote again, choosing between only them."));
     const order = el("ol", "pleas");
     rt.tied.forEach((id, i) => {
       const done = rt.tied.indexOf(sp) > i;
@@ -1707,8 +1830,8 @@ function drawRT() {
       order.appendChild(li);
     });
     c.appendChild(order);
-    const go = el("button", me && sp === me.id ? "" : "ghost", me && sp === me.id ? "It is your turn: plead your case in the Hall" : "Go to the Hall to listen");
-    go.onclick = () => { const hall = rooms.find(r => r.kind === "hall"); if (hall) openRoom(hall.id); };
+    const go = el("button", me && sp === me.id ? "" : "ghost", me && sp === me.id ? "It is your turn: plead your case at the round table" : "Go to the round table to listen");
+    go.onclick = openRT;
     c.appendChild(go);
     box.appendChild(c);
     box.appendChild(votesSection("The vote", round1));
@@ -1947,7 +2070,7 @@ function renderMurder() {
   if (!show) return;
   box.innerHTML = "";
   if (!me || !me.alive || myRole !== "traitor") { box.appendChild(el("small", "", "Only living Traitors may take part in this room.")); return; }
-  if (!clockOn()) { box.appendChild(el("small", "", "Choosing a victim needs the daily clock running. With the clock off, this room is just for talking.")); return; }
+  if (!phasesOn()) { box.appendChild(el("small", "", "Choosing a victim needs the game to be running through its days. Start the clock or host-led mode first.")); return; }
   const active = night && night.status !== "delivered";
   if (!active || game.phase !== "night" && night.status === "choosing") {
     box.appendChild(el("b", "", "The victim is chosen here at night"));
@@ -2023,7 +2146,7 @@ function fmtLong(ms) {
   return (h > 0 ? h + "h " : "") + m + "m " + String(s).padStart(2, "0") + "s";
 }
 function forecastText() {
-  if (!forecast) return "";
+  if (!forecast || forecast.mode === "host") return "";
   if (!forecast.end_at) {
     const n = forecast.round_tables_left;
     return "\u231B About " + n + " round table" + (n === 1 ? "" : "s") + " to go (" + forecast.alive + " players left).";
@@ -2130,6 +2253,42 @@ setInterval(() => {
   }
 }, 5000);
 
+
+/* ---------- Host-led games: the host moves the game on once each stage is complete ---------- */
+let stageStatus = null;
+async function loadStageStatus() {
+  if (!game || game.host_id !== userId || !hostLed()) { stageStatus = null; renderAdvance(); return; }
+  const { data } = await db.rpc("stage_status", { p_game: game.id });
+  stageStatus = data || null;
+  renderAdvance();
+}
+function renderAdvance() {
+  const show = !!stageStatus && hostLed() && game.host_id === userId;
+  const label = stageStatus ? "Advance to " + stageStatus.next + " \u2192" : "Advance";
+  const why = stageStatus ? (stageStatus.ready ? "Everything is done. Move the game on when you are ready." : stageStatus.waiting) : "";
+  const bar = $("advbar");
+  if (bar) {
+    bar.style.display = show && chatStarted && !hostOnly ? "flex" : "none";
+    $("adv-btn").textContent = label; $("adv-btn").disabled = !(stageStatus && stageStatus.ready); $("adv-why").textContent = why;
+  }
+  const hc = $("hc-adv");
+  if (hc) {
+    hc.style.display = show && hostOnly ? "flex" : "none";
+    $("hc-adv-btn").textContent = label; $("hc-adv-btn").disabled = !(stageStatus && stageStatus.ready); $("hc-adv-why").textContent = why;
+  }
+}
+async function advanceStage() {
+  if (!stageStatus || !stageStatus.ready) return;
+  if (!confirm("Move the game on to " + stageStatus.next + "?")) return;
+  $("adv-btn").disabled = true; $("hc-adv-btn").disabled = true;
+  const { error } = await db.rpc("advance_stage", { p_game: game.id });
+  if (error) alert(error.message);
+  const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
+  if (g) onGameUpdate(g);
+  loadStageStatus();
+}
+setInterval(loadStageStatus, 3000);
+
 /* ---------- The gold pot ---------- */
 function updateGold() {
   const chip = $("goldchip");
@@ -2175,8 +2334,8 @@ function openMission() {
 function canStartMission() {
   if (!game || game.host_id !== userId || game.status !== "active") return false;
   if (mission && mission.status === "open") return false;
-  if (clockOn() && game.phase !== "day") return false;
-  if (clockOn() && mission && mission.day === game.day) return false;
+  if (phasesOn() && game.phase !== "day") return false;
+  if (phasesOn() && mission && mission.day === game.day) return false;
   return true;
 }
 
@@ -2221,7 +2380,7 @@ function renderMission() {
       t.appendChild(el("h3", "", "Your riddle"));
       t.appendChild(el("div", "riddle", myTask.prompt));
       if (!myTask.answered_at && mission.status === "open") {
-        const why = clockOn() && game.phase !== "day" ? "Missions can only be played during the open day." : "";
+        const why = phasesOn() && game.phase !== "day" ? "Missions can only be played during the open day." : "";
         const inp = el("input");
         inp.id = "m-answer"; inp.placeholder = why || "Your answer"; inp.maxLength = 100; inp.autocomplete = "off";
         inp.disabled = !!why || isOut();
@@ -2258,7 +2417,7 @@ function renderMission() {
       b.disabled = !canStartMission();
       b.onclick = startMission;
       h.appendChild(b);
-      if (b.disabled) h.appendChild(el("small", "", clockOn() && game.phase !== "day" ? "Missions can only start during the open day." : "Today's mission has already been played."));
+      if (b.disabled) h.appendChild(el("small", "", phasesOn() && game.phase !== "day" ? "Missions can only start during the open day." : "Today's mission has already been played."));
     }
     box.appendChild(h);
   }
