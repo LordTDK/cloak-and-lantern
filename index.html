@@ -10,6 +10,9 @@
   :root { --bg:#0b1a12; --panel:#12261a; --gold:#d9a441; --cream:#f1e6c8; --ink:#2a2118; }
   * { box-sizing: border-box; }
   html, body { height:100%; }
+  body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:linear-gradient(to bottom, rgba(11,26,18,.55), rgba(11,26,18,.25) 45%, rgba(11,26,18,.75)), url("castle-bg.webp") center bottom / cover no-repeat;
+    opacity:.55; }
   body { margin:0; background:var(--bg); color:var(--cream); font-family:Georgia,serif; display:flex; flex-direction:column; height:100dvh; }
   h1,h2 { color:var(--gold); font-weight:normal; margin:0; }
   .screen { display:none; flex:1; min-height:0; }
@@ -26,7 +29,7 @@
   .hero h1 { margin:0; line-height:0; width:100%; }
   .hero img { display:block; width:100%; height:auto; filter:drop-shadow(0 6px 18px rgba(0,0,0,.55)); }
   .tagline { margin:0; color:var(--cream); font-size:1.15rem; letter-spacing:.04em; opacity:.92; text-align:center; }
-  #landing { background:radial-gradient(ellipse at 50% 18%, rgba(217,164,65,.10), transparent 60%), var(--bg); padding-top:calc(16px + env(safe-area-inset-top)); }
+  #landing { background:radial-gradient(ellipse at 50% 18%, rgba(217,164,65,.10), transparent 60%); padding-top:calc(16px + env(safe-area-inset-top)); }
   #err { color:#ff8a80; min-height:1.2em; text-align:center; }
 
   #lobby { flex-direction:column; align-items:center; gap:16px; overflow:auto; padding:24px 16px; padding-top:calc(24px + env(safe-area-inset-top)); padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
@@ -129,7 +132,7 @@
   #clockline.phase-roundtable { border-left:5px solid #c0392b; }
   #clockline.phase-night { border-left:5px solid #6f86a8; background:#0a121c; }
   #clockbar { display:none; flex-direction:column; gap:8px; padding:10px 12px; border-bottom:1px solid var(--gold); background:var(--panel); font-size:.9em; }
-  .m.host { align-self:stretch; max-width:100%; background:transparent; color:var(--cream); border:1px solid var(--gold); }
+  .m.host { align-self:stretch; max-width:100%; background:rgba(11,26,18,.78); color:var(--cream); border:1px solid var(--gold); }
   .m.host b { color:var(--gold); letter-spacing:.25em; font-size:.7em; opacity:1; }
   img.logo { display:block; margin:0 auto; }
   .brand { display:flex; align-items:center; gap:10px; }
@@ -198,7 +201,7 @@
 
 <div id="landing" class="screen on">
   <div class="hero">
-    <h1><img src="castle-logo.webp" width="840" height="671" alt="Cloak and Lantern"></h1>
+    <h1><img src="castle-logo.webp" width="900" height="715" alt="Cloak and Lantern"></h1>
     <p class="tagline">Trust no one by candlelight.</p>
   </div>
   <div id="err"></div>
