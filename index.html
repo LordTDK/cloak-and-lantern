@@ -226,6 +226,20 @@
   .roleline.pre { opacity:.8; font-size:1.1em; }
   .roleline.traitor b { color:#ff7a6a; } .roleline.faithful b { color:var(--gold); }
   .rtnote { opacity:.7; text-align:center; }
+  /* Test tools */
+  #testfab { display:none; position:fixed; right:12px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:50; width:48px; height:48px; border-radius:50%; align-items:center; justify-content:center; font-size:22px; padding:0; background:#3b2a6b; border:2px solid #b49cff; box-shadow:0 4px 14px rgba(0,0,0,.5); }
+  #testpanel { display:none; position:fixed; right:12px; bottom:calc(140px + env(safe-area-inset-bottom)); z-index:51; width:min(320px, calc(100vw - 24px)); max-height:70vh; overflow:auto; background:#1c1533; border:2px solid #b49cff; border-radius:10px; padding:12px; flex-direction:column; gap:8px; box-shadow:0 8px 30px rgba(0,0,0,.6); }
+  #testpanel.open { display:flex; }
+  #testpanel .tp-head { display:flex; justify-content:space-between; align-items:center; color:#d9ccff; }
+  #testpanel .tp-x { min-height:0; padding:2px 10px; border-color:#b49cff; color:#d9ccff; }
+  #testpanel button:not(.tp-x):not(.ghost) { background:#b49cff; border-color:#b49cff; color:#1c1533; }
+  #testpanel button.ghost { color:#d9ccff; border-color:#b49cff; }
+  .tp-sec { display:flex; flex-direction:column; gap:8px; }
+  .tp-auto { display:flex; gap:8px; align-items:center; font-size:.9em; }
+  .tp-auto input { min-height:0; width:20px; height:20px; }
+  #tp-out { font-size:.9em; color:#d9ccff; min-height:1.2em; }
+  .tp-role { font-size:.9em; padding:2px 0; }
+  .tp-role.traitor { color:#ff8a7a; } .tp-role.gone { opacity:.5; text-decoration:line-through; }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
@@ -509,6 +523,7 @@ async function start() {
     data = r.data;
   }
   userId = data.session.user.id;
+  db.rpc("test_tools_enabled").then(({ data }) => { testTools = data === true; updateTestUI(); });
   const { data: mine, error } = await db.from("players").select("*").eq("user_id", userId).limit(1);
   if (error) return fail(error);
   if (mine.length) enterGame(mine[0]);
@@ -1762,6 +1777,55 @@ async function closeVoting() {
   await loadRT();
 }
 
+
+/* ---------- Test tools (host only; the server switch turns them off for beta) ---------- */
+let testTools = false, autoBots = null;
+function testHost() { return testTools && !!game && game.host_id === userId && game.status !== "closed"; }
+function updateTestUI() {
+  const show = testHost();
+  $("testfab").style.display = show ? "flex" : "none";
+  if (!show) { $("testpanel").classList.remove("open"); setAutoBots(false); return; }
+  const lobby = game.status === "lobby";
+  $("tp-lobby").style.display = lobby ? "flex" : "none";
+  $("tp-game").style.display = lobby ? "none" : "flex";
+}
+function toggleTestPanel(force) {
+  const p = $("testpanel");
+  p.classList.toggle("open", force === undefined ? !p.classList.contains("open") : force);
+  updateTestUI();
+}
+async function testCall(fn, extra) {
+  const out = $("tp-out");
+  out.textContent = "Working\u2026";
+  const { data, error } = await db.rpc(fn, Object.assign({ p_game: game.id }, extra || {}));
+  if (error) { out.textContent = error.message; return; }
+  out.textContent = fn === "test_add_bots" ? (data ? data + (data === 1 ? " bot has" : " bots have") + " joined." : "The game is full.") : (data || "Done.");
+  if (fn === "test_add_bots") { await loadPlayers(); renderLobby(); }
+  if (!$("tp-roles").hidden && $("tp-roles").childElementCount) showTestRoles();
+}
+function setAutoBots(on) {
+  $("tp-auto").checked = !!on;
+  if (on && !autoBots) {
+    autoBots = setInterval(async () => {
+      if (!testHost() || game.status !== "active") return;
+      const { data } = await db.rpc("test_bots_act", { p_game: game.id });
+      if (data && !/nothing to do/.test(data)) $("tp-out").textContent = "Auto: " + data;
+    }, 6000);
+  } else if (!on && autoBots) { clearInterval(autoBots); autoBots = null; }
+}
+async function showTestRoles() {
+  const box = $("tp-roles");
+  const { data, error } = await db.rpc("test_roles", { p_game: game.id });
+  if (error) { $("tp-out").textContent = error.message; return; }
+  box.innerHTML = "";
+  (data || []).forEach(r => {
+    const row = el("div", "tp-role " + r.role + (r.alive ? "" : " gone"));
+    row.textContent = r.name + " \u2014 " + (r.role === "traitor" ? "Traitor" : r.role === "faithful" ? "Faithful" : "not dealt yet") + (r.alive ? "" : " (out)");
+    box.appendChild(row);
+  });
+}
+setInterval(updateTestUI, 1000);
+
 /* ---------- The gold pot ---------- */
 function updateGold() {
   const chip = $("goldchip");
@@ -1951,5 +2015,25 @@ async function makeRoom() {
 
 start();
 </script>
+<!-- Test tools: host only, switched off on the server before beta -->
+<button id="testfab" type="button" onclick="toggleTestPanel()" aria-label="Test tools" title="Test tools">&#x1F9EA;</button>
+<div id="testpanel" role="dialog" aria-label="Test tools">
+  <div class="tp-head"><b>Test tools</b><button type="button" class="ghost tp-x" onclick="toggleTestPanel(false)" aria-label="Close">&times;</button></div>
+  <small>Only you, the host, can see this. It will be switched off before beta testing.</small>
+  <div id="tp-lobby" class="tp-sec">
+    <button type="button" onclick="testCall('test_add_bots', { p_count: 1 })">Add a bot</button>
+    <button type="button" onclick="testCall('test_add_bots', { p_count: 5 })">Add 5 bots</button>
+    <button type="button" onclick="testCall('test_add_bots', { p_count: 20 })">Fill every place</button>
+  </div>
+  <div id="tp-game" class="tp-sec">
+    <button type="button" onclick="testCall('test_bots_act')">Bots take their turn</button>
+    <label class="tp-auto"><input type="checkbox" id="tp-auto" onchange="setAutoBots(this.checked)"> Bots act by themselves every few seconds</label>
+    <button type="button" onclick="testCall('test_skip')">Skip to the next stage</button>
+    <button type="button" class="ghost" onclick="testCall('test_bots_chat')">A bot speaks in the Hall</button>
+    <button type="button" class="ghost" onclick="showTestRoles()">Show everyone&rsquo;s role</button>
+    <div id="tp-roles"></div>
+  </div>
+  <div id="tp-out" aria-live="polite"></div>
+</div>
 </body>
 </html>
