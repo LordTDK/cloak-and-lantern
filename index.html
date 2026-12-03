@@ -158,11 +158,15 @@
   /* Coin reveal: a two-faced coin that spins fast, slows and settles on the true face */
   .coin3d { width:min(240px, 70%); aspect-ratio:1; perspective:900px; position:relative; margin-bottom:18px; }
   .coin { position:absolute; inset:0; transform-style:preserve-3d; }
+  /* once landed, the coin rests at a slight angle and sways gently, so its thickness always shows */
+  .coin3d .tilt { position:absolute; inset:0; transform-style:preserve-3d; transform:rotateX(10deg) rotateY(-20deg);
+    animation:coinsway 5s ease-in-out var(--sway, 0ms) infinite alternate both; }
+  @keyframes coinsway { from { transform:rotateX(10deg) rotateY(-24deg); } to { transform:rotateX(6deg) rotateY(24deg); } }
   .coin .face { position:absolute; inset:0; width:100%; height:100%; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:50%; }
   .coin .face.front, .coin .triface.front { transform:translateZ(var(--half)); }
   .coin .face.back, .coin .triface.back { transform:rotateY(180deg) translateZ(var(--half)); }
   /* the coin's thickness: a stack of thin gold discs between the two faces, so the rim shows as it turns */
-  .coin3d { --half:9px; }
+  .coin3d { --half:11px; }
   .coin .edge { position:absolute; inset:.6%; border-radius:50%; pointer-events:none;
     background:radial-gradient(circle, #6b4a17 0 60%, #a87b2c 75%, #e2b65a 92%, #8a6420 100%); }
   .coin .edge:nth-child(odd) { background:radial-gradient(circle, #5a3e12 0 60%, #8f6624 75%, #c99a42 92%, #6e4e18 100%); }
@@ -186,6 +190,7 @@
   .late { opacity:0; animation:latein .8s ease-out both; }
   @media (prefers-reduced-motion: reduce) {
     .coin3d.spinning, .coin3d.spinning .coin, .coin3d.spinning .coin .face.front { animation:none; }
+    .coin3d .tilt { animation:none; }
     .late { animation-duration:.4s; }
   }
   /* Lobby candles */
@@ -1531,6 +1536,7 @@ function addCoinEdge(coin) {
   }
   coin.appendChild(el("div", "rim"));                       // a solid strip, seen when the coin is edge-on
 }
+function tiltAround(coin) { const t = el("div", "tilt"); t.appendChild(coin); return t; }
 function addCoinShine(coin) { coin.appendChild(el("div", "shine front")); coin.appendChild(el("div", "shine back")); }
 function buildCoin(front, back, alt, revealId, after) {
   const wrap = document.createElement("div"); wrap.className = "coin3d";
@@ -1538,7 +1544,7 @@ function buildCoin(front, back, alt, revealId, after) {
   addCoinEdge(coin);
   const f = document.createElement("img"); f.className = "face front"; f.src = front; f.alt = alt;
   const b = document.createElement("img"); b.className = "face back"; b.src = back; b.alt = "";
-  coin.appendChild(f); coin.appendChild(b); addCoinShine(coin); wrap.appendChild(coin);
+  coin.appendChild(f); coin.appendChild(b); addCoinShine(coin); wrap.appendChild(tiltAround(coin));
   const started = reveals[revealId];
   const spin = reducedMotion() ? 0 : SPIN_MS;
   const elapsed = started ? Date.now() - started : Infinity;
@@ -1547,6 +1553,7 @@ function buildCoin(front, back, alt, revealId, after) {
     wrap.style.setProperty("--spin", spin + "ms");
     // a negative delay lets a re-drawn coin pick up exactly where the old one was
     [wrap, coin].forEach(e => e.style.animationDelay = -elapsed + "ms");
+    wrap.style.setProperty("--sway", (spin - elapsed) + "ms");
     f.style.animationDelay = (spin - elapsed) + "ms";
     (after || []).forEach((e, i) => {
       e.classList.add("late");
@@ -2414,7 +2421,7 @@ function buildTriCoin(finalKind, revealId, after) {
   const img = el("img", "triface front"); img.alt = TRI_ALT[finalKind]; img.src = TRI_FACES[finalKind];
   const back = el("img", "triface back"); back.alt = ""; back.src = TRI_FACES[finalKind];
   coin.appendChild(img); coin.appendChild(back); addCoinShine(coin);
-  wrap.appendChild(coin);
+  wrap.appendChild(tiltAround(coin));
   const spin = reducedMotion() ? 0 : SPIN_MS;
   const started = reveals[revealId];
   const elapsed0 = started ? Date.now() - started : Infinity;
@@ -2422,6 +2429,7 @@ function buildTriCoin(finalKind, revealId, after) {
   wrap.classList.add("spinning");
   wrap.style.setProperty("--spin", spin + "ms");
   wrap.style.animationDelay = -elapsed0 + "ms";
+  wrap.style.setProperty("--sway", (spin - elapsed0) + "ms");
   img.style.animationDelay = (spin - elapsed0) + "ms";
   (after || []).forEach((e, i) => { e.classList.add("late"); e.style.animationDelay = Math.max(0, spin - elapsed0) + 300 + i * 250 + "ms"; });
   if (!spin) return wrap;
