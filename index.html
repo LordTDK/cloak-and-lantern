@@ -1588,7 +1588,7 @@ function drawRT() {
     rtShown = shown;
     const list = thisRound.slice(0, shown);
     const c = el("div", "mcard");
-    c.appendChild(el("h3", "", shown < thisRound.length ? "Revealing vote " + Math.min(shown + 1, thisRound.length) + " of " + thisRound.length + "…" : "Every vote has been revealed"));
+    c.appendChild(el("h3", "", shown < thisRound.length ? shown + " of " + thisRound.length + " votes revealed…" : "Every vote has been revealed"));
     if (list.length) c.appendChild(tallyBox(list));
     list.slice().reverse().forEach((v, i) => c.appendChild(voteCard(v, fresh && i === 0)));
     if (shown >= thisRound.length) c.appendChild(el("small", "", "The castle is counting…"));
