@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cloak and Lantern</title>
-<link id="favicon" rel="icon" type="image/svg+xml" href="data:,">
+<link id="favicon" rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0b1a12">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
   :root { --bg:#0b1a12; --panel:#12261a; --gold:#d9a441; --cream:#f1e6c8; --ink:#2a2118; }
@@ -144,7 +147,7 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .sealimg { width:110px; height:110px; }
   .ltop { display:flex; align-items:center; gap:10px; }
-  .ltop img { width:44px; height:44px; flex:none; }
+  .ltop img { width:44px; height:44px; flex:none; object-fit:contain; }
   .ltop h3 { margin:0; }
   #outbar { display:none; padding:8px 12px; font-size:.85em; background:#3a1a1a; border-bottom:1px solid #a0283a; }
 
@@ -354,7 +357,7 @@ const PHASES = {
   roundtable: { name: "Round table", next: "Night falls in" },
   night: { name: "Night", next: "Dawn in" }
 };
-const LOGOS = { emblem: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIiB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDbG9hayBhbmQgTGFudGVybiBlbWJsZW0iPgogIDx0aXRsZT5DbG9hayBhbmQgTGFudGVybjwvdGl0bGU+CiAgPGNpcmNsZSBjeD0iMTAwIiBjeT0iMTAwIiByPSI5NiIgZmlsbD0iIzBiMTcxMiIvPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iOTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Q5YTQ0MSIgc3Ryb2tlLXdpZHRoPSI0Ii8+CiAgPGNpcmNsZSBjeD0iMTAwIiBjeT0iMTAwIiByPSI4NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZDlhNDQxIiBzdHJva2Utd2lkdGg9IjEuNSIvPgogIDxwYXRoIGQ9Ik0xMDAgMzJDNzggMzIgNjYgNTYgNjYgODJDNjYgMTAwIDYwIDEyOCA0OCAxNjJMMTUyIDE2MkMxNDAgMTI4IDEzNCAxMDAgMTM0IDgyQzEzNCA1NiAxMjIgMzIgMTAwIDMyWiIgZmlsbD0iIzA1MGEwNyIgc3Ryb2tlPSIjZDlhNDQxIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0xMDAgNTJDODggNTIgODIgNjYgODIgODBDODIgOTIgODkgMTAwIDEwMCAxMDBDMTExIDEwMCAxMTggOTIgMTE4IDgwQzExOCA2NiAxMTIgNTIgMTAwIDUyWiIgZmlsbD0iIzAwMCIvPgogIDxwYXRoIGQ9Ik05MSAxMTJDOTEgMTAwIDEwOSAxMDAgMTA5IDExMkwxMDYgMTEyQzEwNiAxMDUgOTQgMTA1IDk0IDExMloiIGZpbGw9IiNkOWE0NDEiLz4KICA8cGF0aCBkPSJNODggMTEySDExMlYxMThIODhaIiBmaWxsPSIjZDlhNDQxIi8+CiAgPHBhdGggZD0iTTg0IDE0NkgxMTZWMTUySDg0WiIgZmlsbD0iI2Q5YTQ0MSIvPgogIDxwYXRoIGQ9Ik05MCAxMThMMTEwIDExOEwxMTQgMTQ2TDg2IDE0NloiIGZpbGw9IiNkOWE0NDEiIGZpbGwtb3BhY2l0eT0iLjI4IiBzdHJva2U9IiNkOWE0NDEiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTEwMCAxMjVDMTA1IDEzMSAxMDcgMTM1IDEwNyAxMzlBNyA3IDAgMCAxIDkzIDEzOUM5MyAxMzUgOTUgMTMxIDEwMCAxMjVaIiBmaWxsPSIjZjJhOTNiIi8+Cjwvc3ZnPgo=", mark: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIiB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDbG9hayBhbmQgTGFudGVybiBtYXJrIj4KICA8dGl0bGU+Q2xvYWsgYW5kIExhbnRlcm48L3RpdGxlPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iOTYiIGZpbGw9IiMwYjE3MTIiLz4KICA8Y2lyY2xlIGN4PSIxMDAiIGN5PSIxMDAiIHI9IjkxIiBmaWxsPSJub25lIiBzdHJva2U9IiNkOWE0NDEiIHN0cm9rZS13aWR0aD0iOSIvPgogIDxwYXRoIGQ9Ik0xMDAgMzJDNzggMzIgNjYgNTYgNjYgODJDNjYgMTAwIDYwIDEyOCA0OCAxNjJMMTUyIDE2MkMxNDAgMTI4IDEzNCAxMDAgMTM0IDgyQzEzNCA1NiAxMjIgMzIgMTAwIDMyWiIgZmlsbD0iIzA1MGEwNyIgc3Ryb2tlPSIjZDlhNDQxIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMTAwIDUyQzg4IDUyIDgyIDY2IDgyIDgwQzgyIDkyIDg5IDEwMCAxMDAgMTAwQzExMSAxMDAgMTE4IDkyIDExOCA4MEMxMTggNjYgMTEyIDUyIDEwMCA1MloiIGZpbGw9IiMwMDAiLz4KICA8cGF0aCBkPSJNOTEgMTEyQzkxIDEwMCAxMDkgMTAwIDEwOSAxMTJMMTA2IDExMkMxMDYgMTA1IDk0IDEwNSA5NCAxMTJaIiBmaWxsPSIjZDlhNDQxIi8+CiAgPHBhdGggZD0iTTg4IDExMkgxMTJWMTE4SDg4WiIgZmlsbD0iI2Q5YTQ0MSIvPgogIDxwYXRoIGQ9Ik04NCAxNDZIMTE2VjE1Mkg4NFoiIGZpbGw9IiNkOWE0NDEiLz4KICA8cGF0aCBkPSJNOTAgMTE4TDExMCAxMThMMTE0IDE0Nkw4NiAxNDZaIiBmaWxsPSIjZDlhNDQxIiBmaWxsLW9wYWNpdHk9Ii4yOCIgc3Ryb2tlPSIjZDlhNDQxIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMTAwIDEyNUMxMDUgMTMxIDEwNyAxMzUgMTA3IDEzOUE3IDcgMCAwIDEgOTMgMTM5QzkzIDEzNSA5NSAxMzEgMTAwIDEyNVoiIGZpbGw9IiNmMmE5M2IiLz4KPC9zdmc+Cg==", seal: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMjAgMjIwIiB3aWR0aD0iNDQwIiBoZWlnaHQ9IjQ0MCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJDbG9hayBhbmQgTGFudGVybiB3YXggc2VhbCI+CiAgPHRpdGxlPkNsb2FrIGFuZCBMYW50ZXJuIHdheCBzZWFsPC90aXRsZT4KICA8ZGVmcz4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0id2F4IiBjeD0iMzglIiBjeT0iMzIlIiByPSI4MCUiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNjMDM5MmIiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIuNiIgc3RvcC1jb2xvcj0iIzliMWYxZiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM2YTEyMTIiLz4KICAgIDwvcmFkaWFsR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJyb3VnaCIgeD0iLTEwJSIgeT0iLTEwJSIgd2lkdGg9IjEyMCUiIGhlaWdodD0iMTIwJSI+CiAgICAgIDxmZVR1cmJ1bGVuY2UgdHlwZT0iZnJhY3RhbE5vaXNlIiBiYXNlRnJlcXVlbmN5PSIuMDM1IiBudW1PY3RhdmVzPSIyIiBzZWVkPSI3IiByZXN1bHQ9Im4iLz4KICAgICAgPGZlRGlzcGxhY2VtZW50TWFwIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9Im4iIHNjYWxlPSIxMiIvPgogICAgPC9maWx0ZXI+CiAgICA8ZmlsdGVyIGlkPSJkcm9wIiB4PSItMjAlIiB5PSItMjAlIiB3aWR0aD0iMTQwJSIgaGVpZ2h0PSIxNDAlIj4KICAgICAgPGZlRHJvcFNoYWRvdyBkeD0iMCIgZHk9IjMiIHN0ZERldmlhdGlvbj0iMyIgZmxvb2QtY29sb3I9IiMwMDAiIGZsb29kLW9wYWNpdHk9Ii40NSIvPgogICAgPC9maWx0ZXI+CiAgICA8ZyBpZD0icmFpc2VkIj4KICAgICAgPHBhdGggZD0iTTEwMCAzMkM3OCAzMiA2NiA1NiA2NiA4MkM2NiAxMDAgNjAgMTI4IDQ4IDE2MkwxNTIgMTYyQzE0MCAxMjggMTM0IDEwMCAxMzQgODJDMTM0IDU2IDEyMiAzMiAxMDAgMzJaIiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgICAgIDxwYXRoIGQ9Ik05MSAxMTJDOTEgMTAwIDEwOSAxMDAgMTA5IDExMkwxMDYgMTEyQzEwNiAxMDUgOTQgMTA1IDk0IDExMloiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgogICAgICA8cGF0aCBkPSJNODggMTEySDExMlYxMThIODhaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KICAgICAgPHBhdGggZD0iTTg0IDE0NkgxMTZWMTUySDg0WiIgZmlsbD0iY3VycmVudENvbG9yIi8+CiAgICAgIDxwYXRoIGQ9Ik05MCAxMThMMTEwIDExOEwxMTQgMTQ2TDg2IDE0NloiIGZpbGw9Im5vbmUiIHN0cm9rZT0iY3VycmVudENvbG9yIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICAgICAgPHBhdGggZD0iTTEwMCAxMjVDMTA1IDEzMSAxMDcgMTM1IDEwNyAxMzlBNyA3IDAgMCAxIDkzIDEzOUM5MyAxMzUgOTUgMTMxIDEwMCAxMjVaIiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KICAgIDwvZz4KICAgIDxnIGlkPSJyaW5ncyIgZmlsbD0ibm9uZSI+CiAgICAgIDxjaXJjbGUgY3g9IjExMCIgY3k9IjExMCIgcj0iODMiIHN0cm9rZT0iY3VycmVudENvbG9yIiBzdHJva2Utd2lkdGg9IjMuNSIvPgogICAgICA8Y2lyY2xlIGN4PSIxMTAiIGN5PSIxMTAiIHI9Ijc2IiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIxLjUiLz4KICAgIDwvZz4KICA8L2RlZnM+CiAgPGcgZmlsdGVyPSJ1cmwoI2Ryb3ApIj48Y2lyY2xlIGN4PSIxMTAiIGN5PSIxMTAiIHI9Ijk0IiBmaWxsPSJ1cmwoI3dheCkiIGZpbHRlcj0idXJsKCNyb3VnaCkiLz48L2c+CiAgPHVzZSBocmVmPSIjcmluZ3MiIGNvbG9yPSIjM2EwODA4IiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxLjYgMS42KSIgb3BhY2l0eT0iLjg1Ii8+CiAgPHVzZSBocmVmPSIjcmluZ3MiIGNvbG9yPSIjZjA4YTc4IiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMS4zIC0xLjMpIiBvcGFjaXR5PSIuOCIvPgogIDx1c2UgaHJlZj0iI3JpbmdzIiBjb2xvcj0iI2EwMjIyMiIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDExMCAxMTApIHNjYWxlKC43NCkgdHJhbnNsYXRlKC0xMDAgLTk4KSI+CiAgICA8cGF0aCBkPSJNMTAwIDMyQzc4IDMyIDY2IDU2IDY2IDgyQzY2IDEwMCA2MCAxMjggNDggMTYyTDE1MiAxNjJDMTQwIDEyOCAxMzQgMTAwIDEzNCA4MkMxMzQgNTYgMTIyIDMyIDEwMCAzMloiIGZpbGw9IiM3ODE0MTQiLz4KICAgIDxwYXRoIGQ9Ik0xMDAgNTJDODggNTIgODIgNjYgODIgODBDODIgOTIgODkgMTAwIDEwMCAxMDBDMTExIDEwMCAxMTggOTIgMTE4IDgwQzExOCA2NiAxMTIgNTIgMTAwIDUyWiIgZmlsbD0iIzRlMGEwYSIvPgogICAgPHBhdGggZD0iTTkwIDExOEwxMTAgMTE4TDExNCAxNDZMODYgMTQ2WiIgZmlsbD0iIzYyMGYwZiIvPgogICAgPHVzZSBocmVmPSIjcmFpc2VkIiBjb2xvcj0iIzNhMDgwOCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMi40IDIuNCkiIG9wYWNpdHk9Ii45Ii8+CiAgICA8dXNlIGhyZWY9IiNyYWlzZWQiIGNvbG9yPSIjZjA4YTc4IiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMS45IC0xLjkpIiBvcGFjaXR5PSIuODUiLz4KICAgIDx1c2UgaHJlZj0iI3JhaXNlZCIgY29sb3I9IiNhODI1MjUiLz4KICA8L2c+Cjwvc3ZnPgo=" };
+const LOGOS = { emblem: "emblem.webp", mark: "emblem.webp", seal: "seal.webp" };
 
 let userId = null, me = null, game = null, rooms = [], players = {}, current = null, channel = null;
 let seen = new Set(), unread = new Set();
@@ -421,8 +424,8 @@ function alertUser(title, body, tag) {
   if (!notifyOn()) return;
   ping();
   if (!document.hidden) return;
-  const opts = { body, tag, renotify: true };
-  const fallback = () => { try { new Notification(title, { body, tag }); } catch (e) {} };
+  const opts = { body, tag, renotify: true, icon: "icon-192.png", badge: "icon-192.png" };
+  const fallback = () => { try { new Notification(title, { body, tag, icon: "icon-192.png" }); } catch (e) {} };
   if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
     navigator.serviceWorker.getRegistration().then(reg => reg ? reg.showNotification(title, opts) : fallback()).catch(fallback);
   } else fallback();
@@ -434,7 +437,6 @@ document.addEventListener("visibilitychange", () => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 updateNotifyUI();
 document.querySelectorAll("[data-logo]").forEach(i => { i.src = LOGOS[i.dataset.logo]; });
-$("favicon").href = LOGOS.mark;
 setInterval(tickClock, 1000);
 
 /* ---------- Sign in and entering a game ---------- */
