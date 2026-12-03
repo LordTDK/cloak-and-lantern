@@ -191,6 +191,41 @@
   .slot.arriving .cname { animation:namein .6s ease-out .9s both; }
   @media (min-width:420px) { .slot img { max-width:58px; } }
   @media (prefers-reduced-motion: reduce) { .slot .flame, .slot.arriving .flame, .slot.arriving .cname { animation:none; } .slot.arriving .unlit { visibility:hidden; animation:none; } }
+  /* Round Table */
+  #rt { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; align-items:center; }
+  #rt > * { width:100%; max-width:520px; }
+  textarea { font:inherit; font-size:16px; background:#0b1a12; color:var(--cream); border:1px solid var(--gold); border-radius:6px; padding:10px; resize:vertical; width:100%; box-sizing:border-box; }
+  .rtcount { color:var(--gold); font-variant-numeric:tabular-nums; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; }
+  .pick { background:transparent; color:var(--cream); }
+  .pick.sel { background:var(--gold); color:var(--ink); box-shadow:0 0 12px rgba(217,164,65,.5); }
+  .fixedtail { font-style:italic; opacity:.9; padding:6px 2px; }
+  .rolemask { display:inline-block; padding:0 8px; border:1px dashed var(--gold); border-radius:4px; color:var(--gold); letter-spacing:.15em; font-style:normal; }
+  .vcard { border-left:4px solid var(--gold); background:#0b1a12; border-radius:6px; padding:8px 12px; }
+  .vcard.fresh { animation:vin .6s ease-out; }
+  @keyframes vin { from { opacity:0; transform:translateY(-8px) scale(.97); background:#3a2d12; } to { opacity:1; transform:none; } }
+  .vwho b { color:var(--gold); font-weight:normal; }
+  .vwho .vtarget { color:#ff9e8a; }
+  .varrow { opacity:.75; }
+  .vreason { font-style:italic; opacity:.9; margin-top:2px; overflow-wrap:anywhere; }
+  .tally { display:flex; flex-direction:column; gap:6px; }
+  .trow { display:grid; grid-template-columns:minmax(70px, 30%) 1fr 2em; gap:8px; align-items:center; }
+  .tname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tbar { height:10px; border-radius:5px; background:#0b1a12; border:1px solid var(--gold); overflow:hidden; }
+  .tbar span { display:block; height:100%; background:#b8322a; transition:width .5s; }
+  .tnum { text-align:right; color:var(--gold); }
+  ol.pleas { margin:0; padding-left:1.4em; display:flex; flex-direction:column; gap:4px; }
+  ol.pleas li.now { color:var(--gold); font-weight:bold; }
+  ol.pleas li.done { opacity:.6; }
+  .mcard.banished { border-color:#a0283a; box-shadow:0 0 18px rgba(160,40,58,.35); }
+  .finalcard { align-items:center; text-align:center; }
+  .fwquote { margin:0; font-style:italic; font-size:1.1em; line-height:1.5; overflow-wrap:anywhere; }
+  .fwquote::before { content:"\201c"; } .fwquote::after { content:"\201d"; }
+  .roleline { font-size:1.4em; }
+  .roleline.pre { opacity:.8; font-size:1.1em; }
+  .roleline.traitor b { color:#ff7a6a; } .roleline.faithful b { color:var(--gold); }
+  .rtnote { opacity:.7; text-align:center; }
   /* Gold pot and missions */
   .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
   .goldchip::before, .goldicon::before { content:""; flex:none; width:22px; height:22px; margin:-3px 0; background:url("coins.webp") center / contain no-repeat; filter:drop-shadow(0 0 3px rgba(217,164,65,.45)); }
@@ -356,6 +391,7 @@
     <div id="msgs"></div>
     <div id="letters"></div>
     <div id="mission"></div>
+    <div id="rt"></div>
     <form id="send" onsubmit="sendMsg(event)">
       <input id="text" placeholder="Say something..." maxlength="1000" autocomplete="off">
       <button>Send</button>
@@ -384,6 +420,9 @@ let userId = null, me = null, game = null, rooms = [], players = {}, current = n
 let seen = new Set(), unread = new Set();
 let chatStarted = false, missed = 0, actx = null;
 let letters = [], lettersUnread = 0, viewingLetters = false, roomMembers = {}, hostOnly = false, skew = 0, advancing = false;
+let rt = null, rtVotes = [], viewingRT = false, rtNudging = false, rtShown = -1, rtSpeaker = -1;
+let fwSaved = null, fwDraft = null, stmtDraft = null;
+const rtDraft = {};      // per round table + round: { target, reason }
 const SPIN_MS = 8000;
 const reveals = {};   // letter id -> time its reveal started (so a re-render mid-spin carries on smoothly)
 let mission = null, myTask = null, viewingMission = false, answering = false, shownGold = null;
@@ -459,6 +498,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 updateNotifyUI();
 document.querySelectorAll("[data-logo]").forEach(i => { i.src = LOGOS[i.dataset.logo]; });
 setInterval(tickClock, 1000);
+setInterval(tickRT, 500);
 
 /* ---------- Sign in and entering a game ---------- */
 async function start() {
@@ -495,6 +535,7 @@ async function resetClient() {
   unread = new Set(); seen = new Set(); chatStarted = false; missed = 0;
   letters = []; lettersUnread = 0; viewingLetters = false; roomMembers = {};
   mission = null; myTask = null; viewingMission = false; shownGold = null;
+  rt = null; rtVotes = []; viewingRT = false; fwSaved = null; fwDraft = null; stmtDraft = null;
   $("goldchip").style.display = "none";
   document.title = BASE_TITLE;
   $("msgs").innerHTML = "";
@@ -546,6 +587,12 @@ function clockOn() {
 function roomsOpen() { return !clockOn() || game.phase === "day"; }
 
 function lockReason(room) {
+  if (rt && rt.status === "pleas" && room) {
+    if (room.kind !== "hall") return "Private rooms are closed while the pleas are heard.";
+    const sp = pleaSpeaker();
+    if (!me || sp !== me.id) return "Only " + nameOf(sp) + " may speak now. Listen to their plea.";
+    return "";
+  }
   if (!clockOn() || !room) return "";
   if (game.phase === "night") return "All rooms are closed until dawn.";
   if (game.phase === "roundtable" && room.kind !== "hall") return "Private rooms are closed during the round table. Use the Hall.";
@@ -765,6 +812,7 @@ async function beginChat() {
   updateDealBar();
   loadLetters();
   loadMission();
+  loadRT();
   updateGold();
   updateClockUI();
   tickClock();
@@ -877,6 +925,12 @@ async function loadRooms() {
   mb.textContent = "⚔ Mission" + (mission && mission.status === "open" ? " (under way)" : "");
   mb.onclick = openMission;
   box.appendChild(mb);
+  const rNew = rtNeedsMe();
+  const rb = document.createElement("button");
+  rb.className = "room" + (viewingRT ? " sel" : "") + (rNew ? " new" : "");
+  rb.textContent = "\u2696 Round Table" + rtLabel();
+  rb.onclick = openRT;
+  box.appendChild(rb);
   rooms.forEach(r => {
     const b = document.createElement("button");
     b.className = "room" + (r.id === current ? " sel" : "") + (unread.has(r.id) ? " new" : "");
@@ -884,7 +938,7 @@ async function loadRooms() {
     b.onclick = () => openRoom(r.id);
     box.appendChild(b);
   });
-  const any = unread.size > 0 || lettersUnread > 0 || mNew;
+  const any = unread.size > 0 || lettersUnread > 0 || mNew || rNew;
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
   updatePeopleBtn();
@@ -965,6 +1019,11 @@ function subscribe() {
       if (p.eventType === "INSERT" && !hostOnly) alertUser("A mission has begun", "A riddle is waiting for you in the Mission tab.", "mission");
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "mission_tasks" }, () => loadMission())
+    .on("postgres_changes", { event: "*", schema: "public", table: "roundtables" }, p => {
+      if (!game || (p.new && p.new.game_id && p.new.game_id !== game.id)) return;
+      onRTChange(p.new, p.eventType);
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "votes" }, () => loadRT())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
       loadPlayers().then(() => {
         if (me && players[me.id]) { me = players[me.id]; showPane(curPane()); updateHostUI(); }
@@ -997,7 +1056,7 @@ function rosterIds(r) { return r.kind === "hall" ? Object.keys(players) : (roomM
 
 function updatePeopleBtn() {
   const r = currentRoom(), btn = $("peoplebtn");
-  if (!r || viewingLetters || viewingMission) { btn.style.display = "none"; $("roster").style.display = "none"; return; }
+  if (!r || viewingLetters || viewingMission || viewingRT) { btn.style.display = "none"; $("roster").style.display = "none"; return; }
   btn.style.display = "inline-block";
   btn.textContent = "People (" + rosterIds(r).length + ")";
   if ($("roster").style.display === "flex") renderRoster();
@@ -1065,15 +1124,17 @@ async function splitRoom() {
 }
 
 /* ---------- Letters and the role delivery ---------- */
-function curPane() { return viewingLetters ? "letters" : (viewingMission ? "mission" : "chat"); }
+function curPane() { return viewingLetters ? "letters" : viewingMission ? "mission" : viewingRT ? "rt" : "chat"; }
 
 function showPane(name) {
-  const l = name === "letters", mi = name === "mission";
+  const l = name === "letters", mi = name === "mission", r = name === "rt";
   viewingLetters = l;
   viewingMission = mi;
-  $("msgs").style.display = (l || mi) ? "none" : "flex";
-  $("send").style.display = (l || mi || isOut()) ? "none" : "flex";
+  viewingRT = r;
+  $("msgs").style.display = (l || mi || r) ? "none" : "flex";
+  $("send").style.display = (l || mi || r || isOut()) ? "none" : "flex";
   $("mission").style.display = mi ? "flex" : "none";
+  $("rt").style.display = r ? "flex" : "none";
   $("outbar").style.display = isOut() ? "block" : "none";
   $("newroombtn").style.display = isOut() ? "none" : "";
   if (isOut()) $("newroom").style.display = "none";
@@ -1288,6 +1349,417 @@ async function dealRoles() {
   const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
   if (g) onGameUpdate(g);
   if (!hostOnly) loadLetters();
+}
+
+/* ---------- The Round Table ---------- */
+function nameOf(id) { return players[id] ? players[id].display_name : "Someone"; }
+function serverNow() { return Date.now() + skew; }
+function msLeft(ts) { return ts ? new Date(ts).getTime() - serverNow() : Infinity; }
+
+function rtEligible() {
+  if (!rt || rt.status !== "voting" || !me || !me.alive || hostOnly) return false;
+  return !(rt.round === 2 && (rt.tied || []).includes(me.id));
+}
+function myRoundVote() {
+  return rt && me ? rtVotes.find(v => v.voter === me.id && v.round === rt.round) : null;
+}
+function pleaSpeaker() {
+  if (!rt || rt.status !== "pleas" || !rt.tied) return null;
+  const i = Math.floor((serverNow() - new Date(rt.stage_started_at).getTime()) / (rt.plea_s * 1000));
+  return rt.tied[Math.max(0, Math.min(rt.tied.length - 1, i))];
+}
+function rtNeedsMe() {
+  if (!rt || !me) return false;
+  if (rt.status === "voting") return rtEligible() && !myRoundVote();
+  if (rt.status === "statement") return rt.banished === me.id;
+  if (rt.status === "pleas") return pleaSpeaker() === me.id;
+  return false;
+}
+function rtLabel() {
+  if (!rt) return "";
+  return { voting: " (voting)", revealing: " (the reveal)", pleas: " (pleas)", statement: " (final words)", final: " (final words)" }[rt.status] || "";
+}
+
+async function loadRT() {
+  if (!game) return;
+  const { data } = await db.from("roundtables").select("*").eq("game_id", game.id).order("id", { ascending: false }).limit(1);
+  rt = (data && data[0]) || null;
+  rtVotes = [];
+  if (rt) {
+    const { data: v } = await db.from("votes").select("*").eq("rt_id", rt.id).order("round").order("reveal_pos");
+    rtVotes = v || [];
+  }
+  if (fwSaved === null && me && !hostOnly) {
+    const { data: f } = await db.from("final_words").select("body").eq("player_id", me.id).limit(1);
+    fwSaved = (f && f[0]) ? f[0].body : "";
+  }
+  rtShown = -1;
+  if (viewingRT) renderRT();
+  if (chatStarted) loadRooms();
+  applyLock();
+}
+
+function onRTChange(row, kind) {
+  const before = rt ? { id: rt.id, status: rt.status, round: rt.round } : null;
+  loadRT();
+  if (!row || hostOnly || !me) return;
+  const fresh = !before || before.id !== row.id;
+  if (kind === "INSERT" || (fresh && row.status === "voting")) {
+    alertUser("The round table is sitting", "Cast your vote in the Round Table tab.", "rt");
+  } else if (before && before.status !== row.status) {
+    if (row.status === "revealing") alertUser("The votes are being revealed", "Watch them at the Round Table.", "rt");
+    else if (row.status === "pleas" && (row.tied || []).includes(me.id)) alertUser("The vote is tied", "You must plead your case in the Hall.", "rt");
+    else if (row.status === "voting" && row.round === 2 && !(row.tied || []).includes(me.id)) alertUser("The revote has begun", "Choose between the tied players.", "rt");
+    else if (row.status === "statement" && row.banished === me.id) alertUser("You have been banished", "Give your final words at the Round Table.", "rt");
+    else if (row.status === "final") alertUser(nameOf(row.banished) + " speaks their final words", "Watch at the Round Table.", "rt");
+  }
+}
+
+function openRT() {
+  current = null;
+  closeDrawer();
+  showPane("rt");
+  $("rname").textContent = "Round Table";
+  rtShown = -1;
+  renderRT();
+  loadRT();
+}
+
+async function requestRtTick() {
+  if (rtNudging || !game) return;
+  rtNudging = true;
+  try { await db.rpc("rt_tick", { p_game: game.id }); } catch (e) {}
+  setTimeout(() => { rtNudging = false; }, 2500);
+}
+
+function tickRT() {
+  if (!rt || rt.status === "done") return;
+  if (rt.stage_ends_at && msLeft(rt.stage_ends_at) <= 0) requestRtTick();
+  if (rt.status === "pleas") {
+    const sp = pleaSpeaker();
+    if (sp !== rtSpeaker) { rtSpeaker = sp; applyLock(); if (chatStarted) loadRooms(); if (viewingRT) renderRT(); }
+  }
+  if (!viewingRT) return;
+  const c = $("rt-count");
+  if (c) c.textContent = rtCountText();
+  if (rt.status === "revealing" && revealCount() !== rtShown) renderRT();
+}
+
+function rtCountText() {
+  if (!rt) return "";
+  const left = msLeft(rt.stage_ends_at);
+  const t = isFinite(left) ? fmtCountdown(left) : "";
+  switch (rt.status) {
+    case "voting": return isFinite(left) ? "Voting closes in " + t : "No time limit. The host will close the voting.";
+    case "pleas": {
+      const slotEnd = new Date(rt.stage_started_at).getTime() + (rt.tied.indexOf(pleaSpeaker()) + 1) * rt.plea_s * 1000;
+      return nameOf(pleaSpeaker()) + " has " + fmtCountdown(slotEnd - serverNow()) + " left";
+    }
+    case "statement": return "Time left for final words: " + t;
+    default: return "";
+  }
+}
+
+function revealCount() {
+  const n = rtVotes.filter(v => v.round === rt.round).length;
+  const step = rt.reveal_step_ms || 2500;
+  return Math.max(0, Math.min(n, Math.floor((serverNow() - new Date(rt.stage_started_at).getTime()) / step)));
+}
+
+function voteCard(v, fresh) {
+  const c = el("div", "vcard" + (fresh ? " fresh" : ""));
+  const top = el("div", "vwho");
+  top.appendChild(el("b", "", nameOf(v.voter)));
+  top.appendChild(el("span", "varrow", " votes for "));
+  top.appendChild(el("b", "vtarget", nameOf(v.target)));
+  c.appendChild(top);
+  c.appendChild(el("div", "vreason", "“" + v.reason + "”"));
+  return c;
+}
+
+function tallyBox(list) {
+  const counts = {};
+  list.forEach(v => { counts[v.target] = (counts[v.target] || 0) + 1; });
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const max = rows.length ? rows[0][1] : 1;
+  const box = el("div", "tally");
+  rows.forEach(([id, n]) => {
+    const r = el("div", "trow");
+    r.appendChild(el("span", "tname", nameOf(id)));
+    const bar = el("span", "tbar"); const fill = el("span"); fill.style.width = (100 * n / max) + "%"; bar.appendChild(fill);
+    r.appendChild(bar);
+    r.appendChild(el("span", "tnum", String(n)));
+    box.appendChild(r);
+  });
+  return box;
+}
+
+function votesSection(title, list) {
+  const c = el("div", "mcard");
+  c.appendChild(el("h3", "", title));
+  if (!list.length) { c.appendChild(el("p", "", "No votes were cast.")); return c; }
+  c.appendChild(tallyBox(list));
+  list.forEach(v => c.appendChild(voteCard(v)));
+  return c;
+}
+
+function fixedTail(role) {
+  const t = el("div", "fixedtail");
+  t.appendChild(document.createTextNode("I am a "));
+  const m = el("span", "rolemask", role || "****");
+  if (!role) m.title = "The castle fills this in with your true role";
+  t.appendChild(m);
+  t.appendChild(document.createTextNode("."));
+  return t;
+}
+
+function keepFocus(render) {
+  const a = document.activeElement;
+  const id = a && a.id, s = a && a.selectionStart, e = a && a.selectionEnd;
+  render();
+  if (id) { const n = $(id); if (n && n !== a) { n.focus(); try { n.setSelectionRange(s, e); } catch (x) {} } }
+}
+
+function renderRT() { keepFocus(drawRT); }
+
+function drawRT() {
+  const box = $("rt");
+  box.innerHTML = "";
+  if (!game) return;
+  const host = game.host_id === userId;
+  const head = el("div", "mcard");
+  head.appendChild(el("h3", "", "The Round Table"));
+
+  if (!rt) {
+    head.appendChild(el("p", "", "The round table has not sat yet. When it does, every player still in the castle votes to banish the one they believe is a Traitor."));
+    if (!game.roles_dealt) head.appendChild(el("small", "", "The letters must be sent before the round table can sit."));
+    else if (clockOn()) head.appendChild(el("small", "", game.clock_mode === "real" ? "It sits each evening at 8pm." : "It sits when the round table phase begins."));
+    box.appendChild(head);
+    if (host && game.clock_mode === "off" && game.roles_dealt && !hostOnly) {
+      const b = el("button", "", "Open the round table"); b.onclick = openRoundtable; head.appendChild(b);
+    }
+    box.appendChild(finalWordsEditor());
+    return;
+  }
+
+  const sub = (rt.day > 0 ? "Day " + rt.day + " · " : "") +
+    ({ voting: rt.round === 2 ? "The revote" : "Voting", revealing: "The reveal", pleas: "Pleas", statement: "Final words", final: "Final words", done: "Finished" })[rt.status];
+  head.appendChild(el("small", "", sub));
+  const count = el("div", "rtcount"); count.id = "rt-count"; count.textContent = rtCountText();
+  head.appendChild(count);
+  box.appendChild(head);
+
+  const round1 = rtVotes.filter(v => v.round === 1);
+  const thisRound = rtVotes.filter(v => v.round === rt.round);
+
+  if (rt.status === "voting") {
+    const mine = myRoundVote();
+    if (mine) {
+      const c = el("div", "mcard");
+      c.appendChild(el("h3", "", "Your vote is locked in"));
+      c.appendChild(voteCard(mine));
+      c.appendChild(el("small", "", "Nothing is counted until every vote is locked in."));
+      box.appendChild(c);
+    } else if (rtEligible()) {
+      box.appendChild(ballot());
+    } else {
+      const why = !me || !me.alive ? "You are no longer in the castle, so you cannot vote."
+        : hostOnly ? "You have stepped back from playing, so you cannot vote."
+        : "You are one of the tied players. The others are choosing between you.";
+      box.appendChild(el("div", "mcard", why));
+    }
+    const elig = Object.values(players).filter(p => p.alive && !(rt.round === 2 && (rt.tied || []).includes(p.id)));
+    const t = el("div", "mcard");
+    t.appendChild(el("h3", "", (rt.locked || []).length + " of " + elig.length + " have locked in"));
+    const chips = el("div", "chips");
+    elig.forEach(p => chips.appendChild(el("span", "chip" + ((rt.locked || []).includes(p.id) ? " host" : ""), p.display_name)));
+    t.appendChild(chips);
+    if (host && game.clock_mode !== "real" && !hostOnly) {
+      const b = el("button", "ghost", "Close the voting now"); b.onclick = closeVoting; t.appendChild(b);
+      t.appendChild(el("small", "", "Test games only. Anyone who has not locked in loses their vote."));
+    }
+    box.appendChild(t);
+    if (rt.round === 2) box.appendChild(votesSection("The first vote", round1));
+  }
+
+  else if (rt.status === "revealing") {
+    const shown = revealCount();
+    const fresh = shown > rtShown && rtShown >= 0;
+    rtShown = shown;
+    const list = thisRound.slice(0, shown);
+    const c = el("div", "mcard");
+    c.appendChild(el("h3", "", shown < thisRound.length ? "Revealing vote " + Math.min(shown + 1, thisRound.length) + " of " + thisRound.length + "…" : "Every vote has been revealed"));
+    if (list.length) c.appendChild(tallyBox(list));
+    list.slice().reverse().forEach((v, i) => c.appendChild(voteCard(v, fresh && i === 0)));
+    if (shown >= thisRound.length) c.appendChild(el("small", "", "The castle is counting…"));
+    box.appendChild(c);
+    if (rt.round === 2) box.appendChild(votesSection("The first vote", round1));
+  }
+
+  else if (rt.status === "pleas") {
+    const sp = pleaSpeaker();
+    const c = el("div", "mcard");
+    c.appendChild(el("h3", "", "It is a tie"));
+    c.appendChild(el("p", "", "Each tied player pleads their case in the Hall, one at a time. Everyone else must listen in silence. Then the others vote again, choosing between only them."));
+    const order = el("ol", "pleas");
+    rt.tied.forEach((id, i) => {
+      const done = rt.tied.indexOf(sp) > i;
+      const li = el("li", id === sp ? "now" : done ? "done" : "");
+      li.textContent = nameOf(id) + (id === sp ? " — speaking now" : done ? " — has spoken" : " — waiting");
+      order.appendChild(li);
+    });
+    c.appendChild(order);
+    const go = el("button", me && sp === me.id ? "" : "ghost", me && sp === me.id ? "It is your turn: plead your case in the Hall" : "Go to the Hall to listen");
+    go.onclick = () => { const hall = rooms.find(r => r.kind === "hall"); if (hall) openRoom(hall.id); };
+    c.appendChild(go);
+    box.appendChild(c);
+    box.appendChild(votesSection("The vote", round1));
+  }
+
+  else if (rt.status === "statement") {
+    if (me && rt.banished === me.id) box.appendChild(statementEditor());
+    else {
+      const c = el("div", "mcard");
+      c.appendChild(el("h3", "", nameOf(rt.banished) + " has been banished"));
+      if (rt.outcome === "random") c.appendChild(el("small", "", "The revote was tied again, so fate decided."));
+      c.appendChild(el("p", "", "They are preparing their final words. When they speak, the castle will reveal whether they were Faithful or a Traitor."));
+      box.appendChild(c);
+    }
+    box.appendChild(votesSection(rt.round === 2 ? "The revote" : "The vote", thisRound));
+    if (rt.round === 2) box.appendChild(votesSection("The first vote", round1));
+  }
+
+  else if (rt.status === "final" || rt.status === "done") {
+    if (rt.outcome === "none" || !rt.banished) {
+      box.appendChild(el("div", "mcard", "Not a single vote was locked in, so nobody was banished."));
+    } else {
+      const c = el("div", "mcard finalcard");
+      c.appendChild(el("h3", "", nameOf(rt.banished) + "’s final words"));
+      c.appendChild(el("blockquote", "fwquote", rt.final_words || ""));
+      const traitor = rt.banished_role === "Traitor";
+      const roleLine = el("div", "roleline " + (traitor ? "traitor" : "faithful"));
+      roleLine.appendChild(document.createTextNode("I am a "));
+      roleLine.appendChild(el("b", "", rt.banished_role));
+      roleLine.appendChild(document.createTextNode("."));
+      const key = "rt" + rt.id;
+      if (rt.status === "final" && !reveals[key]) {
+        reveals[key] = new Date(rt.stage_started_at).getTime() - skew;
+        setTimeout(() => playLanding(), Math.max(0, SPIN_MS - (Date.now() - reveals[key])));
+      }
+      const pre = el("div", "roleline pre", "I am a…");
+      const coin = buildCoin(traitor ? "card-traitor.webp" : "card-faithful.webp", traitor ? "card-faithful.webp" : "card-traitor.webp",
+        traitor ? "The cloak of a Traitor" : "The lantern of the Faithful", key, [roleLine]);
+      c.appendChild(pre); c.appendChild(coin); c.appendChild(roleLine);
+      if (rt.status === "done") c.appendChild(el("small", "", nameOf(rt.banished) + " has left the castle."));
+      box.appendChild(c);
+    }
+    if (thisRound.length) box.appendChild(votesSection(rt.round === 2 ? "The revote" : "The vote", thisRound));
+    if (rt.round === 2) box.appendChild(votesSection("The first vote", round1));
+    if (rt.status === "done") box.appendChild(el("small", "rtnote", "Only the most recent round table is kept. Remember who voted for whom."));
+  }
+
+  if (!(rt.status === "statement" && me && rt.banished === me.id)) box.appendChild(finalWordsEditor());
+}
+
+function ballot() {
+  const key = rt.id + ":" + rt.round;
+  const d = rtDraft[key] = rtDraft[key] || { target: null, reason: "" };
+  const c = el("div", "mcard");
+  c.appendChild(el("h3", "", rt.round === 2 ? "Choose between the tied players" : "Who do you believe is a Traitor?"));
+  const pool = rt.round === 2 ? rt.candidates : Object.values(players).filter(p => p.alive).map(p => p.id);
+  const grid = el("div", "picks");
+  pool.filter(id => id !== me.id && players[id]).sort((a, b) => nameOf(a).localeCompare(nameOf(b))).forEach(id => {
+    const b = el("button", "pick" + (d.target === id ? " sel" : ""), nameOf(id));
+    b.type = "button";
+    b.setAttribute("aria-pressed", d.target === id ? "true" : "false");
+    b.onclick = () => { d.target = id; renderRT(); };
+    grid.appendChild(b);
+  });
+  c.appendChild(grid);
+  const lab = el("label", "", "Your reason (everyone will see it)");
+  lab.htmlFor = "rt-reason";
+  const ta = el("textarea"); ta.id = "rt-reason"; ta.maxLength = 280; ta.rows = 3; ta.value = d.reason;
+  ta.placeholder = "Why them?";
+  const cnt = el("small", "", d.reason.length + " / 280");
+  const lock = el("button", "", d.target ? "Lock in my vote for " + nameOf(d.target) : "Choose a name first");
+  const ready = () => !!d.target && d.reason.trim().length >= 2;
+  lock.disabled = !ready();
+  ta.oninput = () => { d.reason = ta.value; cnt.textContent = ta.value.length + " / 280"; lock.disabled = !ready(); };
+  lock.onclick = async () => {
+    if (!ready()) return;
+    if (!confirm("Lock in your vote for " + nameOf(d.target) + "? You cannot change it afterwards.")) return;
+    lock.disabled = true; lock.textContent = "Locking in…";
+    const { error } = await db.rpc("lock_vote", { p_rt: rt.id, p_target: d.target, p_reason: d.reason.trim() });
+    if (error) { alert(error.message); lock.disabled = false; }
+    await loadRT();
+  };
+  c.appendChild(lab); c.appendChild(ta); c.appendChild(cnt); c.appendChild(lock);
+  c.appendChild(el("small", "", "You can change your choice freely until you lock it in. If time runs out before you lock in, your vote is lost."));
+  return c;
+}
+
+function statementEditor() {
+  if (stmtDraft === null) stmtDraft = fwSaved || "";
+  const c = el("div", "mcard banished");
+  c.appendChild(el("h3", "", "You have been banished"));
+  if (rt.outcome === "random") c.appendChild(el("small", "", "The revote was tied again, and fate chose you."));
+  c.appendChild(el("p", "", "Before you leave the castle, the round table will hear your final words. " +
+    (fwSaved ? "Your prepared words are below: deliver them as they are, or change them now." : "Write them now.")));
+  const ta = el("textarea"); ta.id = "rt-stmt"; ta.maxLength = 600; ta.rows = 5; ta.value = stmtDraft;
+  ta.placeholder = "Your final words to the castle";
+  ta.oninput = () => { stmtDraft = ta.value; };
+  c.appendChild(ta);
+  c.appendChild(fixedTail());
+  c.appendChild(el("small", "", "The castle completes the last line with your true role. Nobody can change it."));
+  const b = el("button", "", "Deliver my final words");
+  b.onclick = async () => {
+    if (!confirm("Deliver your final words now?")) return;
+    b.disabled = true;
+    const { error } = await db.rpc("deliver_final_words", { p_rt: rt.id, p_body: stmtDraft });
+    if (error) { alert(error.message); b.disabled = false; }
+    await loadRT();
+  };
+  c.appendChild(b);
+  c.appendChild(el("small", "", "If time runs out, " + (fwSaved ? "your prepared words will be used." : "the castle will say: “I have nothing more to say.”")));
+  return c;
+}
+
+function finalWordsEditor() {
+  const c = el("div", "mcard");
+  if (!me || hostOnly || !me.alive) return el("span");
+  if (fwDraft === null) fwDraft = fwSaved || "";
+  c.appendChild(el("h3", "", "Your final words"));
+  c.appendChild(el("p", "", "Prepare the words the castle will hear if you are ever banished. You can change them at any time, and you can still rewrite them in the moment."));
+  const ta = el("textarea"); ta.id = "fw-text"; ta.maxLength = 600; ta.rows = 4; ta.value = fwDraft;
+  ta.placeholder = "Write your parting words…";
+  const status = el("small", "", fwDraft === (fwSaved || "") ? (fwSaved ? "Saved." : "Not written yet.") : "Not saved yet.");
+  const save = el("button", "ghost", "Save my final words");
+  save.disabled = fwDraft === (fwSaved || "");
+  ta.oninput = () => { fwDraft = ta.value; const same = fwDraft === (fwSaved || ""); save.disabled = same; status.textContent = same ? "Saved." : "Not saved yet."; };
+  save.onclick = async () => {
+    save.disabled = true;
+    const { error } = await db.rpc("save_final_words", { p_game: game.id, p_body: fwDraft });
+    if (error) { alert(error.message); save.disabled = false; return; }
+    fwSaved = fwDraft; stmtDraft = null;
+    status.textContent = "Saved.";
+  };
+  c.appendChild(ta);
+  c.appendChild(fixedTail());
+  c.appendChild(el("small", "", "The castle completes the last line with your true role."));
+  c.appendChild(save); c.appendChild(status);
+  return c;
+}
+
+async function openRoundtable() {
+  const { error } = await db.rpc("open_roundtable", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadRT();
+}
+async function closeVoting() {
+  if (!confirm("Close the voting now? Anyone who has not locked in loses their vote.")) return;
+  const { error } = await db.rpc("close_voting", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadRT();
 }
 
 /* ---------- The gold pot ---------- */
