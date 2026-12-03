@@ -108,6 +108,24 @@
   .ltop h3 { margin:0; }
   #outbar { display:none; padding:8px 12px; font-size:.85em; background:#3a1a1a; border-bottom:1px solid #a0283a; }
 
+  /* Gold pot and missions */
+  .goldchip { display:none; align-items:center; gap:6px; white-space:nowrap; color:var(--gold); border:1px solid var(--gold); border-radius:20px; padding:3px 10px; font-size:.9em; }
+  .goldchip::before { content:""; width:12px; height:12px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #ffe08a, #b07d1e); box-shadow:0 0 4px rgba(217,164,65,.7); }
+  @keyframes goldup { 0% { transform:scale(1); } 40% { transform:scale(1.25); background:rgba(217,164,65,.35); } 100% { transform:scale(1); } }
+  .goldchip.up { animation:goldup .9s ease-out; }
+  #mission { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; align-items:center; }
+  #mission > * { width:100%; max-width:520px; }
+  .mcard { background:var(--panel); border:1px solid var(--gold); border-radius:10px; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+  .mcard h3 { margin:0; color:var(--gold); font-weight:normal; font-size:1.2em; }
+  .mcard p { margin:0; line-height:1.5; }
+  .riddle { background:#f1e6c8; color:var(--ink); border-radius:10px; padding:16px; font-style:italic; line-height:1.6; font-size:1.05em; border-left:6px solid var(--gold); }
+  .verdict { padding:10px 12px; border-radius:8px; }
+  .verdict.right { background:#1d3d27; border:1px solid #3f8f5a; }
+  .verdict.wrong { background:#3a1a1a; border:1px solid #a0283a; }
+  .mprogress { height:8px; border-radius:4px; background:#0b1a12; border:1px solid var(--gold); overflow:hidden; }
+  .mprogress span { display:block; height:100%; background:var(--gold); transition:width .4s; }
+  @media (prefers-reduced-motion: reduce) { .goldchip.up { animation:none; } }
+
   @media (max-width:700px) {
     #who { display:none; }
     #menu { display:block; }
@@ -180,6 +198,12 @@
     <h2 id="hc-count"></h2>
     <div id="hc-list" class="chips"></div>
   </div>
+  <div class="card" id="hc-mcard" style="display:none">
+    <h2 id="hc-gold"></h2>
+    <small id="hc-mission"></small>
+    <button id="hc-mstart" onclick="startMission()">Start today's mission</button>
+    <button id="hc-mend" class="ghost" onclick="endMission()">End the mission now</button>
+  </div>
   <small class="note">You are watching as host. You cannot chat or vote, but you can still run the game.</small>
   <button id="hc-start" onclick="hostStart()">Start the game</button>
   <button id="hc-deal" onclick="dealRoles()">Send the letters</button>
@@ -216,6 +240,7 @@
     <div id="head">
       <button id="menu" class="ghost" onclick="openDrawer()" aria-label="Rooms">&#9776;<span id="menudot"></span></button>
       <h2 id="rname"></h2>
+      <span id="goldchip" class="goldchip" title="The pot"></span>
       <button id="peoplebtn" class="ghost" onclick="toggleRoster()">People</button>
       <small id="who"></small>
     </div>
@@ -242,6 +267,7 @@
     </div>
     <div id="msgs"></div>
     <div id="letters"></div>
+    <div id="mission"></div>
     <form id="send" onsubmit="sendMsg(event)">
       <input id="text" placeholder="Say something..." maxlength="1000" autocomplete="off">
       <button>Send</button>
@@ -270,6 +296,7 @@ let userId = null, me = null, game = null, rooms = [], players = {}, current = n
 let seen = new Set(), unread = new Set();
 let chatStarted = false, missed = 0, actx = null;
 let letters = [], lettersUnread = 0, viewingLetters = false, roomMembers = {}, hostOnly = false, skew = 0, advancing = false;
+let mission = null, myTask = null, viewingMission = false, answering = false, shownGold = null;
 
 function fail(e) { $("err").textContent = (e && e.message) ? e.message : String(e); }
 function screen(id) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("on")); $(id).classList.add("on"); }
@@ -378,6 +405,8 @@ async function resetClient() {
   channel = null; me = null; game = null; rooms = []; players = {}; current = null; hostOnly = false;
   unread = new Set(); seen = new Set(); chatStarted = false; missed = 0;
   letters = []; lettersUnread = 0; viewingLetters = false; roomMembers = {};
+  mission = null; myTask = null; viewingMission = false; shownGold = null;
+  $("goldchip").style.display = "none";
   document.title = BASE_TITLE;
   $("msgs").innerHTML = "";
   $("err").textContent = "";
@@ -400,7 +429,7 @@ async function leaveGame(force) {
   if (host && game.status === "active") {
     await loadPlayers();
     if (players[me.id]) me = players[me.id];
-    showPane(viewingLetters ? "letters" : "chat");
+    showPane(curPane());
     updateHostUI();
     return;
   }
@@ -537,6 +566,7 @@ async function openConsole(g) {
   screen("hostconsole");
   updateHostUI();
   renderConsole();
+  loadMission();
   tickClock();
 }
 
@@ -564,6 +594,15 @@ function renderConsole() {
   $("hc-startclock").style.display = act && off ? "block" : "none";
   $("hc-skip").style.display = act && game.clock_mode === "fast" ? "block" : "none";
   $("hc-stopclock").style.display = act && !off ? "block" : "none";
+  $("hc-mcard").style.display = act ? "flex" : "none";
+  $("hc-gold").textContent = "The pot: " + (game.gold || 0).toLocaleString() + " gold";
+  const open = !!mission && mission.status === "open";
+  $("hc-mission").textContent = !mission ? "No mission has been played yet."
+    : open ? mission.title + " is under way: " + mission.answered + " of " + mission.total + " have answered."
+    : "Last mission: " + mission.solved + " of " + mission.total + " riddles solved, " + mission.gold_won.toLocaleString() + " gold won.";
+  $("hc-mstart").style.display = open ? "none" : "block";
+  $("hc-mstart").disabled = !canStartMission();
+  $("hc-mend").style.display = open ? "block" : "none";
 }
 
 async function hostStart() {
@@ -636,6 +675,8 @@ async function beginChat() {
   if (hall) openRoom(hall.id);
   updateDealBar();
   loadLetters();
+  loadMission();
+  updateGold();
   updateClockUI();
   tickClock();
 }
@@ -673,12 +714,15 @@ async function startGame() {
 }
 
 function onGameUpdate(g) {
+  const phaseChanged = !!game && (game.phase !== g.phase || game.clock_mode !== g.clock_mode);
   game = g;
   updateDealBar();
   updateHostUI();
   updateClockUI();
+  updateGold();
   applyLock();
   tickClock();
+  if (phaseChanged && viewingMission) renderMission();
   if (g.status === "closed") { showClosed(); return; }
   if (hostOnly) { renderConsole(); return; }
   if (chatStarted) return;
@@ -711,6 +755,12 @@ async function loadRooms() {
   lb.textContent = "\u2709 Letters" + (lettersUnread ? " (" + lettersUnread + ")" : "");
   lb.onclick = openLetters;
   box.appendChild(lb);
+  const mNew = missionWaiting();
+  const mb = document.createElement("button");
+  mb.className = "room" + (viewingMission ? " sel" : "") + (mNew ? " new" : "");
+  mb.textContent = "⚔ Mission" + (mission && mission.status === "open" ? " (under way)" : "");
+  mb.onclick = openMission;
+  box.appendChild(mb);
   rooms.forEach(r => {
     const b = document.createElement("button");
     b.className = "room" + (r.id === current ? " sel" : "") + (unread.has(r.id) ? " new" : "");
@@ -718,7 +768,7 @@ async function loadRooms() {
     b.onclick = () => openRoom(r.id);
     box.appendChild(b);
   });
-  const any = unread.size > 0 || lettersUnread > 0;
+  const any = unread.size > 0 || lettersUnread > 0 || mNew;
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
   updatePeopleBtn();
@@ -793,9 +843,15 @@ function subscribe() {
       alertUser("A letter has arrived", "Open Cloak and Lantern to read it.", "letter");
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "room_members" }, () => loadRooms())
+    .on("postgres_changes", { event: "*", schema: "public", table: "missions" }, p => {
+      if (!game || (p.new && p.new.game_id && p.new.game_id !== game.id)) return;
+      loadMission();
+      if (p.eventType === "INSERT" && !hostOnly) alertUser("A mission has begun", "A riddle is waiting for you in the Mission tab.", "mission");
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "mission_tasks" }, () => loadMission())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
       loadPlayers().then(() => {
-        if (me && players[me.id]) { me = players[me.id]; showPane(viewingLetters ? "letters" : "chat"); updateHostUI(); }
+        if (me && players[me.id]) { me = players[me.id]; showPane(curPane()); updateHostUI(); }
         if (hostOnly) renderConsole();
         else if (!chatStarted) renderLobby();
       });
@@ -825,7 +881,7 @@ function rosterIds(r) { return r.kind === "hall" ? Object.keys(players) : (roomM
 
 function updatePeopleBtn() {
   const r = currentRoom(), btn = $("peoplebtn");
-  if (!r || viewingLetters) { btn.style.display = "none"; $("roster").style.display = "none"; return; }
+  if (!r || viewingLetters || viewingMission) { btn.style.display = "none"; $("roster").style.display = "none"; return; }
   btn.style.display = "inline-block";
   btn.textContent = "People (" + rosterIds(r).length + ")";
   if ($("roster").style.display === "flex") renderRoster();
@@ -893,11 +949,15 @@ async function splitRoom() {
 }
 
 /* ---------- Letters and the role delivery ---------- */
+function curPane() { return viewingLetters ? "letters" : (viewingMission ? "mission" : "chat"); }
+
 function showPane(name) {
-  const l = name === "letters";
+  const l = name === "letters", mi = name === "mission";
   viewingLetters = l;
-  $("msgs").style.display = l ? "none" : "flex";
-  $("send").style.display = (l || isOut()) ? "none" : "flex";
+  viewingMission = mi;
+  $("msgs").style.display = (l || mi) ? "none" : "flex";
+  $("send").style.display = (l || mi || isOut()) ? "none" : "flex";
+  $("mission").style.display = mi ? "flex" : "none";
   $("outbar").style.display = isOut() ? "block" : "none";
   $("newroombtn").style.display = isOut() ? "none" : "";
   if (isOut()) $("newroom").style.display = "none";
@@ -977,6 +1037,165 @@ async function dealRoles() {
   const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
   if (g) onGameUpdate(g);
   if (!hostOnly) loadLetters();
+}
+
+/* ---------- The gold pot ---------- */
+function updateGold() {
+  const chip = $("goldchip");
+  const show = !!game && game.status !== "lobby" && chatStarted;
+  chip.style.display = show ? "inline-flex" : "none";
+  if (!game) return;
+  const g = game.gold || 0;
+  chip.textContent = g.toLocaleString() + " gold";
+  if (shownGold !== null && g > shownGold) {
+    chip.classList.remove("up"); void chip.offsetWidth; chip.classList.add("up");
+  }
+  shownGold = g;
+}
+
+/* ---------- Missions ---------- */
+function missionWaiting() {
+  return !!mission && mission.status === "open" && !!myTask && !myTask.answered_at;
+}
+
+async function loadMission() {
+  if (!game) return;
+  const { data } = await db.from("missions").select("*").eq("game_id", game.id).order("id", { ascending: false }).limit(1);
+  mission = (data && data[0]) || null;
+  myTask = null;
+  if (mission && !hostOnly) {
+    const { data: t } = await db.from("mission_tasks").select("*").eq("mission_id", mission.id).limit(1);
+    myTask = (t && t[0]) || null;
+  }
+  if (hostOnly) { renderConsole(); return; }
+  if (viewingMission) renderMission();
+  if (chatStarted) loadRooms();
+}
+
+function openMission() {
+  current = null;
+  closeDrawer();
+  showPane("mission");
+  $("rname").textContent = "Mission";
+  renderMission();
+  loadMission();
+}
+
+function canStartMission() {
+  if (!game || game.host_id !== userId || game.status !== "active") return false;
+  if (mission && mission.status === "open") return false;
+  if (clockOn() && game.phase !== "day") return false;
+  if (clockOn() && mission && mission.day === game.day) return false;
+  return true;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function renderMission() {
+  const box = $("mission");
+  const old = $("m-answer");
+  const keep = old ? old.value : null, hadFocus = !!old && document.activeElement === old;
+  box.innerHTML = "";
+  const host = !!game && game.host_id === userId;
+
+  if (!mission) {
+    const c = el("div", "mcard");
+    c.appendChild(el("h3", "", "No mission yet"));
+    c.appendChild(el("p", "", "Each day the castle sets a mission. Every success adds gold to the pot, and the pot is shared by whoever is left at the end. Watch who helps, and who doesn't."));
+    box.appendChild(c);
+  } else {
+    const c = el("div", "mcard");
+    c.appendChild(el("h3", "", mission.title));
+    c.appendChild(el("small", "", (mission.day > 0 ? "Day " + mission.day + " · " : "") + (mission.status === "open" ? "Under way" : "Finished")));
+    if (mission.status === "open") {
+      c.appendChild(el("p", "", "Every player has been handed a riddle of their own. Each correct answer adds " + mission.gold_per + " gold to the pot. You only get one attempt, so think before you answer. You may ask for help in the Hall, but not everyone wants the pot to grow."));
+      const bar = el("div", "mprogress"), fill = el("span");
+      fill.style.width = (mission.total ? Math.round(100 * mission.answered / mission.total) : 0) + "%";
+      bar.appendChild(fill);
+      c.appendChild(bar);
+      c.appendChild(el("small", "", mission.answered + " of " + mission.total + " players have answered"));
+    } else {
+      c.appendChild(el("p", "", mission.solved + " of " + mission.total + " riddles were solved, adding " + mission.gold_won.toLocaleString() + " gold to the pot."));
+    }
+    box.appendChild(c);
+
+    if (myTask) {
+      const t = el("div", "mcard");
+      t.appendChild(el("h3", "", "Your riddle"));
+      t.appendChild(el("div", "riddle", myTask.prompt));
+      if (!myTask.answered_at && mission.status === "open") {
+        const why = clockOn() && game.phase !== "day" ? "Missions can only be played during the open day." : "";
+        const inp = el("input");
+        inp.id = "m-answer"; inp.placeholder = why || "Your answer"; inp.maxLength = 100; inp.autocomplete = "off";
+        inp.disabled = !!why || isOut();
+        if (keep !== null) inp.value = keep;
+        inp.onkeydown = e => { if (e.key === "Enter") submitAnswer(); };
+        const b = el("button", "", answering ? "Sealing your answer…" : "Give my answer");
+        b.disabled = !!why || answering || isOut();
+        b.onclick = submitAnswer;
+        t.appendChild(inp); t.appendChild(b);
+        if (hadFocus) setTimeout(() => inp.focus(), 0);
+      } else if (myTask.answered_at) {
+        t.appendChild(el("p", "", "You answered: " + myTask.answer));
+        t.appendChild(el("div", "verdict " + (myTask.correct ? "right" : "wrong"),
+          myTask.correct ? "Correct. Your " + mission.gold_per + " gold has gone into the pot." : "Wrong. Nothing from you goes into the pot this time. Only you know that, for now."));
+      } else {
+        t.appendChild(el("p", "", "The mission ended before you gave an answer."));
+      }
+      box.appendChild(t);
+    } else if (mission.status === "open") {
+      box.appendChild(el("div", "mcard", "You have no riddle in this mission. Only players who were still in the game when it began were given one."));
+    }
+  }
+
+  if (host) {
+    const h = el("div", "mcard");
+    h.appendChild(el("h3", "", "Host controls"));
+    if (mission && mission.status === "open") {
+      const b = el("button", "ghost", "End the mission now");
+      b.onclick = endMission;
+      h.appendChild(b);
+      h.appendChild(el("small", "", "The mission also ends by itself once everyone has answered, or when the round table opens."));
+    } else {
+      const b = el("button", "", "Start today's mission");
+      b.disabled = !canStartMission();
+      b.onclick = startMission;
+      h.appendChild(b);
+      if (b.disabled) h.appendChild(el("small", "", clockOn() && game.phase !== "day" ? "Missions can only start during the open day." : "Today's mission has already been played."));
+    }
+    box.appendChild(h);
+  }
+}
+
+async function submitAnswer() {
+  const inp = $("m-answer");
+  const ans = inp ? inp.value.trim() : "";
+  if (!ans) return alert("Write your answer first.");
+  if (!confirm("Seal \"" + ans + "\" as your answer? You only get one attempt.")) return;
+  answering = true; renderMission();
+  const { error } = await db.rpc("answer_mission", { p_mission: mission.id, p_answer: ans });
+  answering = false;
+  if (error) { alert(error.message); renderMission(); return; }
+  await loadMission();
+}
+
+async function startMission() {
+  if (!confirm("Start today's mission? Every player still in the game will be handed a riddle.")) return;
+  const { error } = await db.rpc("start_mission", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadMission();
+}
+
+async function endMission() {
+  if (!confirm("End the mission now? Anyone who has not answered yet loses their chance.")) return;
+  const { error } = await db.rpc("end_mission", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadMission();
 }
 
 function toggleNewRoom() {
