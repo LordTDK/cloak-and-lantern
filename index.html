@@ -2188,21 +2188,20 @@ function drawRT() {
     } else {
       const c = el("div", "mcard finalcard");
       c.appendChild(el("h3", "", nameOf(rt.banished) + "’s final words"));
-      c.appendChild(el("blockquote", "fwquote", rt.final_words || ""));
+      // their words always end "I am a…", and the coin answers it
+      const words = (rt.final_words || "").trim();
+      c.appendChild(el("blockquote", "fwquote", (words ? words + " " : "") + "I am a\u2026"));
       const traitor = rt.banished_role === "Traitor";
       const roleLine = el("div", "roleline " + (traitor ? "traitor" : "faithful"));
-      roleLine.appendChild(document.createTextNode("I am a "));
       roleLine.appendChild(el("b", "", rt.banished_role));
-      roleLine.appendChild(document.createTextNode("."));
       const key = "rt" + rt.id;
       if (rt.status === "final" && !reveals[key]) {
         reveals[key] = new Date(rt.stage_started_at).getTime() - skew;
         setTimeout(() => playLanding(), Math.max(0, SPIN_MS - (Date.now() - reveals[key])));
       }
-      const pre = el("div", "roleline pre", "I am a…");
       const coin = buildCoin(traitor ? "card-traitor.webp" : "card-faithful.webp", traitor ? "card-faithful.webp" : "card-traitor.webp",
         traitor ? "The cloak of a Traitor" : "The lantern of the Faithful", key, [roleLine]);
-      c.appendChild(pre); c.appendChild(coin); c.appendChild(roleLine);
+      c.appendChild(coin); c.appendChild(roleLine);
       if (rt.status === "done") c.appendChild(el("small", "", nameOf(rt.banished) + " has left the castle."));
       box.appendChild(c);
     }
