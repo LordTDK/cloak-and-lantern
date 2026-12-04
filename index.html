@@ -659,9 +659,21 @@ function alertUser(title, body, tag) {
 }
 document.addEventListener("pointerdown", unlockAudio);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { missed = 0; document.title = BASE_TITLE; resync(); }
+  if (!document.hidden) { missed = 0; document.title = BASE_TITLE; clearSystemNotifications(); resync(); }
 });
 window.addEventListener("focus", () => resync());
+/* Once the game is open, the phone's notification banners have done their job, so clear them away. */
+function clearSystemNotifications() {
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (reg && reg.getNotifications) reg.getNotifications().then(ns => ns.forEach(n => n.close()));
+      }).catch(() => {});
+    }
+    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) {}
+}
+window.addEventListener("load", clearSystemNotifications);
 /* A phone that was asleep may have missed live updates, so catch up on everything when it wakes. */
 let lastResync = 0;
 async function resync() {
@@ -1174,7 +1186,12 @@ async function loadRooms() {
     wb.onclick = openWatch;
     box.appendChild(wb);
   }
-  const rNew = rtNeedsMe();
+  // forget unread marks for rooms that are no longer listed (for example a room you were removed from)
+  const listed = new Set(rooms.map(r => r.id));
+  [...unread].forEach(id => { if (!listed.has(id)) unread.delete(id); });
+  const rtR = rtRoom();
+  if (rtR && (viewingRT || current === rtR.id)) unread.delete(rtR.id);
+  const rNew = rtNeedsMe() || (!!rtR && unread.has(rtR.id) && rtTalking());
   const rb = document.createElement("button");
   rb.className = "room" + (viewingRT || (rtRoom() && current === rtRoom().id) ? " sel" : "") + (rNew ? " new" : "");
   rb.textContent = "\u2696 Round Table" + rtLabel();
@@ -1187,7 +1204,9 @@ async function loadRooms() {
     b.onclick = () => openRoom(r.id);
     box.appendChild(b);
   });
-  const any = unread.size > 0 || lettersUnread > 0 || mNew || rNew || (watchOpen() && !watch.whispered);
+  const otherUnread = [...unread].some(id => !rtR || id !== rtR.id);
+  const any = otherUnread || lettersUnread > 0 || mNew || rNew || (watchOpen() && !watch.whispered) ||
+    (endTabOpen() && game.status === "active" && game.finale_status === "voting" && !!me && me.alive && !(finale && finale.mine));
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
   updatePeopleBtn();
@@ -1806,6 +1825,8 @@ function renderRtBar() {
     cnt.textContent = "";
     bar.appendChild(hourglassNode());
     updateHourglass();
+    const fb = finishPleaButton();
+    if (fb) bar.appendChild(fb);
   }
   if (rt && rt.status === "discussion") {
     cnt.textContent = "";
@@ -1826,6 +1847,23 @@ function renderRtBar() {
     b.onclick = showRTPane;
     bar.appendChild(b);
   }
+}
+
+/* The pleading player (or the host) can end the plea early, and the next player starts straight away */
+function finishPleaButton() {
+  if (!rt || rt.status !== "pleas") return null;
+  const mine = !!me && pleaSpeaker() === me.id, host = !!game && game.host_id === userId;
+  if (!mine && !host) return null;
+  const b = el("button", mine ? "" : "ghost", mine ? "I have finished my plea" : "End " + nameOf(pleaSpeaker()) + "\u2019s plea now");
+  b.onclick = finishPlea;
+  return b;
+}
+async function finishPlea() {
+  const mine = !!me && pleaSpeaker() === me.id;
+  if (!confirm(mine ? "Finish your plea now? You will not be able to speak again before the vote." : "End " + nameOf(pleaSpeaker()) + "\u2019s plea now?")) return;
+  const { error } = await db.rpc("rt_finish_plea", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadRT();
 }
 
 async function finishDiscussion() {
@@ -2125,6 +2163,8 @@ function drawRT() {
     const go = el("button", me && sp === me.id ? "" : "ghost", me && sp === me.id ? "It is your turn: plead your case at the round table" : "Go to the round table to listen");
     go.onclick = openRT;
     c.appendChild(go);
+    const fb = finishPleaButton();
+    if (fb) c.appendChild(fb);
     box.appendChild(c);
     box.appendChild(votesSection("The vote", round1));
   }

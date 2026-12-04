@@ -14,3 +14,6 @@
 -- game_summary(p_game): roles, fates (survived / banished day / murdered day / left), recruitment day, pot and share.
 -- Clocks (_advance_game) stand still once finale_round > 0; _host_ready says the end game moves on by itself.
 -- _tick_all_roundtables (every 5s) also resolves end game votes at their deadline. Test tools: bots vote (75% end), Skip closes the vote.
+
+-- rt_finish_plea(p_game) (migration rt_finish_plea): the pleading player or the host ends the current plea;
+-- the timetable shifts so the next plea starts at once, and after the last plea the revote opens.
