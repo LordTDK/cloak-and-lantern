@@ -31,6 +31,13 @@
   .hero { width:100%; max-width:440px; display:flex; flex-direction:column; align-items:center; gap:10px; }
   .hero h1 { margin:0; line-height:0; width:100%; }
   .hero img { display:block; width:100%; height:auto; filter:drop-shadow(0 6px 18px rgba(0,0,0,.55)); }
+  .howbtn { margin-top:14px; background:transparent; color:var(--gold); border:2px solid var(--gold); border-radius:30px; padding:10px 22px; font-size:1.05rem; }
+  .howbtn small { opacity:.75; font-size:.8em; }
+  #howto { display:none; position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.88); align-items:center; justify-content:center; padding:12px; }
+  #howto.on { display:flex; }
+  .howbox > button { background:#14100a; min-width:140px; }
+  .howbox { display:flex; flex-direction:column; gap:10px; align-items:center; max-height:100%; }
+  #howvid { max-height:calc(100dvh - 90px); max-width:100%; aspect-ratio:9/16; background:#000; border:1px solid var(--gold); border-radius:12px; }
   .tagline { margin:0; color:var(--cream); font-size:1.15rem; letter-spacing:.04em; opacity:.92; text-align:center; }
   #landing { background:radial-gradient(ellipse at 50% 18%, rgba(217,164,65,.10), transparent 60%); padding-top:calc(16px + env(safe-area-inset-top)); }
   #err { color:#ff8a80; min-height:1.2em; text-align:center; }
@@ -400,6 +407,7 @@
   <div class="hero">
     <h1><img src="castle-logo.webp" width="900" height="714" alt="Cloak and Lantern"></h1>
     <p class="tagline">Trust no one by candlelight.</p>
+    <button class="howbtn" onclick="openHowTo()">&#9654; How to play <small>(under 2 minutes)</small></button>
   </div>
   <div id="err"></div>
   <div id="hosted" style="display:contents"></div>
@@ -499,6 +507,15 @@
   <button class="ghost" onclick="leaveConsole()">Back to start</button>
 </div>
 
+<div id="howto" role="dialog" aria-label="How to play" onclick="if (event.target === this) closeHowTo()">
+  <div class="howbox">
+    <video id="howvid" controls playsinline preload="none" poster="how-to-play-poster.jpg">
+      <source src="how-to-play.mp4" type="video/mp4">
+    </video>
+    <button class="ghost" onclick="closeHowTo()">Close</button>
+  </div>
+</div>
+
 <div id="game" class="screen">
   <div id="scrim" onclick="closeDrawer()"></div>
   <div id="side">
@@ -513,6 +530,7 @@
     </div>
     <button id="skipbtn" class="ghost" style="display:none" onclick="skipPhase()">Skip to next phase (test)</button>
     <button id="stopbtn" class="ghost" style="display:none" onclick="stopClock()">Stop the clock</button>
+    <button class="ghost" onclick="openHowTo()">&#9654; How to play</button>
     <button class="ghost notifybtn" onclick="toggleNotify()"></button>
     <button class="danger closebtn" style="display:none" onclick="closeGame()">Close game for everyone</button>
     <button class="danger leavebtn" onclick="leaveGame()">Leave game</button>
@@ -662,6 +680,20 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { missed = 0; document.title = BASE_TITLE; clearSystemNotifications(); resync(); }
 });
 window.addEventListener("focus", () => resync());
+/* The how-to-play video */
+function openHowTo() {
+  closeDrawer && closeDrawer();
+  $("howto").classList.add("on");
+  const v = $("howvid");
+  try { v.currentTime = 0; const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
+function closeHowTo() {
+  const v = $("howvid");
+  try { v.pause(); } catch (e) {}
+  $("howto").classList.remove("on");
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("howto").classList.contains("on")) closeHowTo(); });
+
 /* Once the game is open, the phone's notification banners have done their job, so clear them away. */
 function clearSystemNotifications() {
   try {
