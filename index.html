@@ -361,15 +361,13 @@
   .vigil button { background:transparent; border:none; padding:0; width:52px; height:92px; min-height:0; }
   .vigil img { width:100%; height:100%; object-fit:contain; transition:filter .2s, opacity .2s; }
   .vigil button.out img { filter:grayscale(1) brightness(.55); }
-  .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
-  .memcard { aspect-ratio:1/1; min-height:0; padding:0; border:1px solid var(--gold); border-radius:8px;
-    background:linear-gradient(145deg, #3a2a14, #1a1208); display:flex; align-items:center; justify-content:center; }
-  .memcard img { width:78%; height:78%; object-fit:contain; display:none; }
-  .memcard::after { content:"?"; color:var(--gold); font-size:1.6em; opacity:.6; }
-  .memcard.up, .memcard.done { background:#f3e7c9; }
-  .memcard.up img, .memcard.done img { display:block; }
-  .memcard.up::after, .memcard.done::after { content:none; }
-  .memcard.done { opacity:.55; border-color:#5a9a5a; }
+  .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:min(100%, 40vh); margin:0 auto; }
+  .memcard { aspect-ratio:254/360; min-height:0; padding:0; border:none; background:none; perspective:600px; }
+  .mc-inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .35s ease; }
+  .mc-inner img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+  .mc-front { transform:rotateY(180deg); }
+  .memcard.up .mc-inner, .memcard.done .mc-inner { transform:rotateY(180deg); }
+  .memcard.done .mc-front { filter:drop-shadow(0 0 6px rgba(120,200,120,.9)); opacity:.8; }
   .seqrow { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
   .seqc { min-height:0; height:120px; padding:4px; background:rgba(0,0,0,.25); border:1px solid #6b5a3a; border-radius:10px; }
   .seqc img { width:100%; height:100%; object-fit:contain; pointer-events:none; }
@@ -2658,7 +2656,8 @@ const MISSION_KINDS = [
   ["sequence", "The Candle Sequence (follow the pattern)"],
   ["anagram", "The Scrambled Scrolls (anagrams)"]
 ];
-const TREASURES = ["candle-lit.webp", "coins.webp", "letter-ghost.webp", "letter-heart.webp", "emblem.webp", "shield.webp", "seal.webp", "envelope.webp"];
+const TREASURES = ["mem-candle.webp", "mem-coins.webp", "mem-key.webp", "mem-hourglass.webp", "mem-padlock.webp",
+  "mem-crown.webp", "mem-potion.webp", "mem-dagger.webp", "mem-book.webp"];
 const MISSION_BLURB = {
   riddles: g => "Every player has been handed a riddle of their own. Each correct answer adds " + g + " gold to the pot. You only get one attempt, so think before you answer. You may ask for help in the Hall, but not everyone wants the pot to grow.",
   memory: g => "Every player has their own table of face-down castle treasures. Match all eight pairs with no more than 8 wrong guesses and " + g + " gold goes into the pot. You get one go.",
@@ -2711,8 +2710,10 @@ function renderMission() {
         if (open) {
           if (why) t.appendChild(el("p", "", why));
           else {
-            if (!mgNode || mgNode.dataset.task !== String(myTask.id)) mgNode = kind === "memory" ? buildMemory(myTask) : buildSequence(myTask);
+            const fresh = !mgNode || mgNode.dataset.task !== String(myTask.id);
+            if (fresh) mgNode = kind === "memory" ? buildMemory(myTask) : buildSequence(myTask);
             t.appendChild(mgNode);
+            if (fresh) setTimeout(() => t.scrollIntoView({ behavior: "smooth", block: "start" }), 150);   // bring the board into view
           }
         } else if (myTask.answered_at) {
           const sc = parseInt(myTask.answer, 10) || 0;
@@ -2796,7 +2797,10 @@ function buildMemory(task) {
     const b = el("button", "memcard");
     b.type = "button";
     b.setAttribute("aria-label", "Card " + (i + 1));
-    const img = el("img"); img.src = TREASURES[v]; img.alt = ""; b.appendChild(img);
+    const inner = el("div", "mc-inner");
+    const bk = el("img", "mc-back"); bk.src = "mem-back.webp"; bk.alt = "";
+    const fr = el("img", "mc-front"); fr.src = TREASURES[v] || TREASURES[0]; fr.alt = "";
+    inner.appendChild(bk); inner.appendChild(fr); b.appendChild(inner);
     b.onclick = () => flip(i);
     grid.appendChild(b);
     return b;
