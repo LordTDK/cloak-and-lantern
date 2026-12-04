@@ -34,6 +34,7 @@
   .musicbtn { position:absolute; top:10px; right:10px; z-index:5; min-height:0; padding:6px 12px; font-size:.85rem; border-radius:20px;
     background:rgba(0,0,0,.45); color:var(--gold); border:1px solid var(--gold); }
   .musicbtn.off { opacity:.6; }
+  .musicbtn.waiting { animation:hgpulse 1.6s ease-in-out infinite; }
   #landing { position:relative; }
   .howbtn { margin-top:14px; background:transparent; color:var(--gold); border:2px solid var(--gold); border-radius:30px; padding:10px 22px; font-size:1.05rem; }
   .howbtn small { opacity:.75; font-size:.8em; }
@@ -656,19 +657,25 @@ function themeStop() {
 }
 function toggleMusic(e) {
   if (e) e.stopPropagation();
+  if (musicOn() && $("theme").paused && onLanding()) { themePlay(); return; }   // "Tap for music"
   try { localStorage.setItem("cl_music", musicOn() ? "0" : "1"); } catch (err) {}
   if (musicOn()) themePlay(); else themeStop();
   updateMusicBtn();
 }
 function updateMusicBtn() {
   const b = $("musicbtn"); if (!b) return;
-  b.textContent = musicOn() ? "\u266A Music on" : "\u266A Music off";
+  const waiting = musicOn() && $("theme").paused && onLanding() && !howtoOpen();
+  b.textContent = !musicOn() ? "\u266A Music off" : waiting ? "\u266A Tap for music" : "\u266A Music on";
+  b.classList.toggle("waiting", waiting);
   b.classList.toggle("off", !musicOn());
 }
 // browsers block sound until the player touches the page, so start the theme on the first tap
-["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => {
+// iPhones only count a finished tap (touchend / click), so listen for those too
+["pointerdown", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, () => {
   if (onLanding() && musicOn() && $("theme").paused && !howtoOpen()) themePlay();
 }, { capture: true }));
+$("theme").addEventListener("playing", updateMusicBtn);
+$("theme").addEventListener("pause", updateMusicBtn);
 function openDrawer() { $("side").classList.add("open"); $("scrim").classList.add("on"); }
 function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("on"); }
 
