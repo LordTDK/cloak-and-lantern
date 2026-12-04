@@ -1,0 +1,16 @@
+-- Cloak and Lantern: the end game (applied as endgame_tables, endgame_functions_core, endgame_functions_hooks)
+-- games: finale_round, finale_status ('voting' | 'banishing'), finale_ends_at, winner ('faithful' | 'traitors'), ended_at; status 'finished'.
+-- finale_votes(game_id, round, player_id, user_id, choice 'end' | 'banish'): own-select only, realtime.
+--
+-- After every round table (trigger _after_rt_done):
+--   * 4 or fewer alive (or already in the end game): 2 or fewer -> _game_finish; otherwise _finale_open (secret vote).
+--   * otherwise, no living Traitors -> _game_finish (Faithful win).
+--   * otherwise the old recruitment rule (a Traitor banished, 1-2 Traitors left, more than 4 alive).
+-- finale_vote(p_game, p_choice): living players choose; can change until resolved. my_finale(p_game): own choice and counts.
+-- _finale_resolve: when all have chosen or time is up (_finale_secs: real 30 min, fast 60s, host 3 min).
+--   Everyone 'end' -> _game_finish. Otherwise (non-voters count as banish) -> finale_status 'banishing' and _rt_open_extra
+--   (a fresh round table the same day); when it is done the trigger runs again.
+-- _game_finish: winner = traitors if any living Traitor, else faithful; the winners share the pot equally.
+-- game_summary(p_game): roles, fates (survived / banished day / murdered day / left), recruitment day, pot and share.
+-- Clocks (_advance_game) stand still once finale_round > 0; _host_ready says the end game moves on by itself.
+-- _tick_all_roundtables (every 5s) also resolves end game votes at their deadline. Test tools: bots vote (75% end), Skip closes the vote.

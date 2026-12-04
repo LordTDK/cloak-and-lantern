@@ -333,6 +333,30 @@
   .wpick.sel { background:#3d4a8c; color:#fff; box-shadow:0 0 12px rgba(108,120,184,.6); }
   #w-note { width:100%; min-height:70px; resize:vertical; font:inherit; }
   .wsealed { font-style:italic; color:#c9d2ff; }
+  #endgame { display:none; flex:1; overflow:auto; padding:12px; flex-direction:column; gap:12px; align-items:center; }
+  #endgame > * { width:100%; max-width:560px; }
+  .endchoices { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0; }
+  .endchoice { min-height:64px; font-size:1.05em; background:transparent; color:var(--cream); border:2px solid var(--gold); }
+  .endchoice.sel { background:var(--gold); color:#1a1208; box-shadow:0 0 16px rgba(217,164,65,.5); }
+  .finale { text-align:center; }
+  .finrow { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; padding:6px 0; }
+  .fincell { width:120px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .coin3d.small { width:110px; max-width:110px; --half:6px; }
+  .finname { font-weight:bold; }
+  .finrole { font-size:1.15em; letter-spacing:.06em; text-transform:uppercase; opacity:0; animation:latein .8s ease-out both; }
+  .finrole.traitor { color:#ff7a6a; }
+  .finrole.faithful { color:#e8c56a; }
+  .winner { text-align:center; }
+  .winner h2 { margin:.2em 0; font-size:1.9em; }
+  .winner.traitors { border-color:#a0283a; box-shadow:0 0 24px rgba(160,40,58,.45); }
+  .winner.traitors h2 { color:#ff7a6a; }
+  .winner.faithful { box-shadow:0 0 24px rgba(217,164,65,.45); }
+  .winner.faithful h2 { color:var(--gold); }
+  .talelist { display:flex; flex-direction:column; gap:8px; margin:6px 0 10px; }
+  .taleline { display:flex; gap:10px; align-items:center; }
+  .taleline img { width:38px; height:38px; flex:none; }
+  .taleline small { display:block; opacity:.8; }
+  .taleline .gone { text-decoration:line-through; opacity:.7; }
   .vigil { display:flex; justify-content:space-around; gap:6px; padding:8px 0; }
   .vigil button { background:transparent; border:none; padding:0; width:52px; height:92px; min-height:0; }
   .vigil img { width:100%; height:100%; object-fit:contain; transition:filter .2s, opacity .2s; }
@@ -533,6 +557,7 @@
     <div id="letters"></div>
     <div id="mission"></div>
     <div id="watch"></div>
+    <div id="endgame"></div>
     <div id="rt"></div>
     <form id="send" onsubmit="sendMsg(event)">
       <input id="text" placeholder="Say something..." maxlength="1000" autocomplete="off">
@@ -646,7 +671,7 @@ async function resync() {
   lastResync = Date.now();
   const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
   if (g) onGameUpdate(g);
-  loadRT(); loadMission(); loadLetters(); loadNight(); loadWatch(false); loadStageStatus();
+  loadRT(); loadMission(); loadLetters(); loadNight(); loadWatch(false); loadFinale(false); loadStageStatus();
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 updateNotifyUI();
@@ -691,6 +716,7 @@ async function resetClient() {
   unread = new Set(); seen = new Set(); chatStarted = false; missed = 0;
   letters = []; lettersUnread = 0; viewingLetters = false; roomMembers = {};
   mission = null; myTask = null; viewingMission = false; shownGold = null;
+  viewingEnd = false; finale = null; summary = null;
   viewingWatch = false; watch = null; watchPick = null; watchEditing = false; mg = null; mgNode = null;
   rt = null; rtVotes = []; viewingRT = false; fwSaved = null; fwDraft = null; stmtDraft = null;
   myRole = null; night = null; murderVotes = []; offers = [];
@@ -866,7 +892,7 @@ async function loadHosted() {
     const h = document.createElement("h2");
     h.textContent = "You are hosting: " + g.name;
     const sm = document.createElement("small");
-    sm.textContent = "Code " + g.join_code + " \u00b7 " + (g.status === "lobby" ? "waiting for players" : "in play");
+    sm.textContent = "Code " + g.join_code + " \u00b7 " + (g.status === "lobby" ? "waiting for players" : g.status === "finished" ? "finished" : "in play");
     const b = document.createElement("button");
     b.className = "ghost";
     b.textContent = "Open host console";
@@ -898,6 +924,8 @@ function renderConsole() {
   $("hc-code").textContent = game.join_code;
   $("hc-count").textContent = list.length === 1 ? "1 player" : list.length + " players";
   $("hc-status").textContent = game.status === "lobby" ? "Waiting in the lobby"
+    : game.status === "finished" ? "The game is over: " + (game.winner === "traitors" ? "the Traitors win." : "the Faithful win.")
+    : game.finale_status ? "The end game is under way."
     : (game.roles_dealt ? "In play. The letters have been sent." : "In play. The letters have not been sent yet.");
   const box = $("hc-list");
   box.innerHTML = "";
@@ -1001,6 +1029,7 @@ async function beginChat() {
   loadRT();
   loadNight();
   loadWatch(true);
+  loadFinale(true);
   loadForecast();
   loadStageStatus();
   updateGold();
@@ -1076,6 +1105,13 @@ function onGameUpdate(g) {
   }
   if (phaseChanged && !hostOnly && chatStarted) setTimeout(() => loadWatch(true), 700);
   if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
+  const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
+  if (finaleChanged && chatStarted && !hostOnly) {
+    if (g.status === "finished" && game.status !== "finished") alertUser("The game is over", "Open the Finale to see who was who.", "start");
+    else if (g.finale_status === "voting" && game.finale_status !== "voting" && me && me.alive) alertUser("The end game", "Choose: end the game, or banish one more.", "rt");
+    setTimeout(() => loadFinale(true), 600);
+    setTimeout(loadStageStatus, 900);
+  }
   else if (game && (game.clock_mode !== g.clock_mode || game.status !== g.status)) setTimeout(loadForecast, 800);
   game = g;
   updateDealBar();
@@ -1123,6 +1159,15 @@ async function loadRooms() {
   mb.textContent = "⚔ Mission" + (mission && mission.status === "open" ? " (under way)" : "");
   mb.onclick = openMission;
   box.appendChild(mb);
+  if (endTabOpen()) {
+    const fin = game.status === "finished";
+    const eNew = !fin && game.finale_status === "voting" && me && me.alive && !(finale && finale.mine);
+    const eb = document.createElement("button");
+    eb.className = "room" + (viewingEnd ? " sel" : "") + (eNew || (fin && !finaleSeen()) ? " new" : "");
+    eb.textContent = fin ? "\u{1F3C6} The Finale" : "⚖️ End game" + (eNew ? " (choose)" : "");
+    eb.onclick = openEnd;
+    box.appendChild(eb);
+  }
   if (watchOpen()) {
     const wNew = !watch.whispered;
     const wb = document.createElement("button");
@@ -1236,6 +1281,7 @@ function subscribe() {
     .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "murder_votes" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "night_whispers" }, () => loadWatch(false))
+    .on("postgres_changes", { event: "*", schema: "public", table: "finale_votes" }, () => loadFinale(false))
     .on("postgres_changes", { event: "*", schema: "public", table: "recruit_offers" }, () => { loadLetters(); myRole = null; loadNight(); })
     .on("postgres_changes", { event: "DELETE", schema: "public", table: "room_members" }, () => loadRooms())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
@@ -1273,7 +1319,7 @@ function rosterIds(r) { return (r.kind === "hall" || r.kind === "roundtable") ? 
 
 function updatePeopleBtn() {
   const r = currentRoom(), btn = $("peoplebtn");
-  if (!r || viewingLetters || viewingMission || viewingRT || viewingWatch || r.kind === "roundtable") { btn.style.display = "none"; $("roster").style.display = "none"; return; }
+  if (!r || viewingLetters || viewingMission || viewingRT || viewingWatch || viewingEnd || r.kind === "roundtable") { btn.style.display = "none"; $("roster").style.display = "none"; return; }
   btn.style.display = "inline-block";
   btn.textContent = "People (" + rosterIds(r).length + ")";
   if ($("roster").style.display === "flex") renderRoster();
@@ -1344,16 +1390,18 @@ async function splitRoom() {
 }
 
 /* ---------- Letters and the role delivery ---------- */
-function curPane() { return viewingLetters ? "letters" : viewingMission ? "mission" : viewingRT ? "rt" : viewingWatch ? "watch" : "chat"; }
+function curPane() { return viewingLetters ? "letters" : viewingMission ? "mission" : viewingRT ? "rt" : viewingWatch ? "watch" : viewingEnd ? "endgame" : "chat"; }
 
 function showPane(name) {
-  const l = name === "letters", mi = name === "mission", r = name === "rt", w = name === "watch";
+  const l = name === "letters", mi = name === "mission", r = name === "rt", w = name === "watch", en = name === "endgame";
   viewingLetters = l;
   viewingMission = mi;
   viewingRT = r;
   viewingWatch = w;
-  $("msgs").style.display = (l || mi || r || w) ? "none" : "flex";
-  $("send").style.display = (l || mi || r || w || isOut()) ? "none" : "flex";
+  viewingEnd = en;
+  $("msgs").style.display = (l || mi || r || w || en) ? "none" : "flex";
+  $("send").style.display = (l || mi || r || w || en || isOut()) ? "none" : "flex";
+  $("endgame").style.display = en ? "flex" : "none";
   $("mission").style.display = mi ? "flex" : "none";
   $("watch").style.display = w ? "flex" : "none";
   $("rt").style.display = r ? "flex" : "none";
@@ -2311,7 +2359,7 @@ function renderMurder() {
   const box = $("murder");
   if (!box) return;
   const r = currentRoom();
-  const show = !!r && r.kind === "traitors" && !viewingLetters && !viewingMission && !viewingRT && !viewingWatch;
+  const show = !!r && r.kind === "traitors" && !viewingLetters && !viewingMission && !viewingRT && !viewingWatch && !viewingEnd;
   box.style.display = show ? "flex" : "none";
   if (!show) return;
   box.innerHTML = "";
@@ -2852,6 +2900,202 @@ async function startMission() {
   const { error } = await db.rpc("start_mission", { p_game: game.id, p_kind: kind });
   if (error) return alert(error.message);
   await loadMission();
+}
+
+/* ---------- The end game: the final vote, then the Finale ---------- */
+let finale = null, summary = null, viewingEnd = false, endSending = false;
+setInterval(() => { const ec = document.getElementById("end-count"); if (ec) ec.textContent = endCountText(); }, 1000);
+
+function endTabOpen() {
+  return !!game && ((game.status === "active" && !!game.finale_status) || (game.status === "finished" && !!game.winner));
+}
+
+async function loadFinale(autoOpen) {
+  if (!game || !chatStarted) return;
+  const wasOpen = endTabOpen() && game.status === "active" && game.finale_status === "voting";
+  if (game.status === "finished" && game.winner) {
+    if (!summary) {
+      const { data } = await db.rpc("game_summary", { p_game: game.id });
+      summary = data || null;
+    }
+  } else summary = null;
+  if (game.status === "active" && game.finale_round > 0) {
+    const { data } = await db.rpc("my_finale", { p_game: game.id });
+    finale = data || null;
+  } else finale = null;
+  if (autoOpen && endTabOpen() && !viewingEnd && !viewingLetters) {
+    if (game.status === "finished" || (game.finale_status === "voting" && me && me.alive && !(finale && finale.mine))) openEnd();
+  }
+  if (viewingEnd) renderEnd();
+  loadRooms();
+}
+
+function openEnd() {
+  current = null;
+  closeDrawer();
+  showPane("endgame");
+  $("rname").textContent = game.status === "finished" ? "The Finale" : "The end game";
+  renderEnd();
+  loadRooms();
+}
+
+function renderEnd() {
+  const box = $("endgame");
+  box.innerHTML = "";
+  if (!game) return;
+  if (game.status === "finished" && summary) return renderFinale(box);
+  const c = el("div", "mcard");
+  c.appendChild(el("h3", "", "⚖️ The end game"));
+  if (game.finale_status === "voting") {
+    const n = finale ? finale.alive : Object.values(players).filter(p => p.alive).length;
+    c.appendChild(el("p", "", "Only " + n + " of you remain. Each survivor must decide, in secret: end the game now, or banish one more."));
+    c.appendChild(el("p", "", "If everyone chooses to end it, the game is over, and if a single Traitor is still among you, the Traitors take all the gold. One vote to banish means another round table. Anyone who does not choose in time counts as banish."));
+    const cnt = el("div", "rtcount"); cnt.id = "end-count"; cnt.textContent = endCountText();
+    c.appendChild(cnt);
+    if (me && me.alive && !hostOnly) {
+      const row = el("div", "endchoices");
+      [["end", "End the game"], ["banish", "Banish one more"]].forEach(([v, label]) => {
+        const b = el("button", "endchoice" + (finale && finale.mine === v ? " sel" : ""), label);
+        b.disabled = endSending;
+        b.onclick = () => sendFinaleVote(v);
+        row.appendChild(b);
+      });
+      c.appendChild(row);
+      c.appendChild(el("small", "", finale && finale.mine
+        ? "Your choice is sealed: " + (finale.mine === "end" ? "end the game" : "banish one more") + ". You can change your mind until everyone has chosen. Nobody will ever be told what you chose."
+        : "Nobody will ever be told what you chose."));
+    } else c.appendChild(el("p", "", "The survivors are deciding. You can only watch."));
+    if (finale) c.appendChild(el("small", "", finale.voted + " of " + finale.alive + " have chosen."));
+  } else if (game.finale_status === "banishing") {
+    c.appendChild(el("p", "", "Not everyone chose to end the game. One more must be banished, and then the survivors will decide again."));
+    const b = el("button", "", "Go to the round table");
+    b.onclick = openRT;
+    c.appendChild(b);
+  } else c.appendChild(el("p", "", "The end game begins when only " + 4 + " players remain."));
+  box.appendChild(c);
+}
+
+function endCountText() {
+  if (!game || !game.finale_ends_at) return "";
+  const left = msLeft(game.finale_ends_at);
+  return left > 0 ? fmtCountdown(left) + " left to choose" : "Time is up…";
+}
+
+async function sendFinaleVote(choice) {
+  endSending = true; renderEnd();
+  const { error } = await db.rpc("finale_vote", { p_game: game.id, p_choice: choice });
+  endSending = false;
+  if (error) alert(error.message);
+  await loadFinale(false);
+  renderEnd();
+}
+
+/* The Finale: the survivors' roles are revealed one by one, then the winners and the gold */
+function finaleSeen() { try { return localStorage.getItem("cl-finale-" + game.id) === "1"; } catch (e) { return false; } }
+function markFinaleSeen() { try { localStorage.setItem("cl-finale-" + game.id, "1"); } catch (e) {} }
+
+function renderFinale(box, replay) {
+  const s = summary;
+  const instant = !replay && (finaleSeen() || reducedMotion());
+  const survivors = s.players.filter(p => p.alive);
+  const head = el("div", "mcard finale");
+  head.appendChild(el("h3", "", "The Finale"));
+  head.appendChild(el("p", "", survivors.length === 1 ? "One player is left standing. Who were they really?"
+    : "The last " + survivors.length + " standing. Who were they really?"));
+  const row = el("div", "finrow");
+  const STEP = 2200, SPIN = 2600;
+  survivors.forEach((p, i) => {
+    const cell = el("div", "fincell");
+    cell.appendChild(buildRoleCoin(p.role, instant ? 0 : SPIN, instant ? 0 : 600 + i * STEP));
+    cell.appendChild(el("div", "finname", p.name));
+    const r = el("div", "finrole " + p.role, p.role === "traitor" ? "Traitor" : "Faithful");
+    if (!instant) r.style.animationDelay = (600 + i * STEP + SPIN) + "ms";
+    else r.style.animation = "none";
+    cell.appendChild(r);
+    row.appendChild(cell);
+  });
+  head.appendChild(row);
+  box.appendChild(head);
+
+  const total = instant ? 0 : 600 + (survivors.length - 1) * STEP + SPIN + 700;
+  const win = el("div", "mcard winner " + s.winner);
+  win.appendChild(el("h2", "", s.winner === "traitors" ? "The Traitors win" : "The Faithful win"));
+  const who = survivors.filter(p => p.role === (s.winner === "traitors" ? "traitor" : "faithful")).map(p => p.name);
+  win.appendChild(el("p", "", s.winner === "traitors"
+    ? (who.length === 1 ? who[0] + " fooled the castle to the very end." : who.join(" and ") + " fooled the castle to the very end.")
+    : "Not a single Traitor survived. The lantern burned true."));
+  win.appendChild(el("div", "goldicon potline", (s.winner === "traitors" ? "The Traitors take " : "The Faithful share ") +
+    s.gold.toLocaleString() + " gold" + (s.winners > 1 ? ": " + s.share.toLocaleString() + " each" : "")));
+  if (!instant) { win.classList.add("late"); win.style.animationDelay = total + "ms"; }
+  box.appendChild(win);
+
+  const tale = el("div", "mcard tale");
+  tale.appendChild(el("h3", "", "How it unfolded"));
+  const list = el("div", "talelist");
+  const order = p => p.alive ? -1 : (p.fate_day || 0);
+  s.players.slice().sort((a, b) => order(b) - order(a) || a.name.localeCompare(b.name)).forEach(p => {
+    const line = el("div", "taleline");
+    const ic = el("img"); ic.src = p.role === "traitor" ? "card-traitor.webp" : "card-faithful.webp"; ic.alt = "";
+    line.appendChild(ic);
+    const txt = el("div");
+    txt.appendChild(el("strong", p.alive ? "" : "gone", p.name));
+    txt.appendChild(el("span", "", " · " + (p.role === "traitor" ? "Traitor" : "Faithful") +
+      (p.recruited_day ? " (recruited on day " + p.recruited_day + ")" : "")));
+    txt.appendChild(el("small", "", taleFate(p)));
+    line.appendChild(txt);
+    list.appendChild(line);
+  });
+  tale.appendChild(list);
+  tale.appendChild(el("small", "", "The game lasted " + s.days + " day" + (s.days === 1 ? "" : "s") + "."));
+  const again = el("button", "ghost", "Watch the reveal again");
+  again.onclick = () => { box.innerHTML = ""; renderFinale(box, true); };
+  tale.appendChild(again);
+  if (!instant) { tale.classList.add("late"); tale.style.animationDelay = (total + 600) + "ms"; }
+  box.appendChild(tale);
+  if (!instant) setTimeout(() => { try { playLanding(); } catch (e) {} }, total);
+  markFinaleSeen();
+}
+
+function taleFate(p) {
+  switch (p.fate) {
+    case "survived": return "Survived to the end";
+    case "banished": return "Banished at the round table on day " + p.fate_day;
+    case "murdered": return "Murdered by the Traitors" + (p.fate_day ? " (found on day " + p.fate_day + ")" : "");
+    default: return "Left the castle";
+  }
+}
+
+/* A role coin that spins between cloak and lantern, then settles on the truth */
+function buildRoleCoin(role, spinMs, delayMs) {
+  const wrap = el("div", "coin3d tri small");
+  const coin = el("div", "coin");
+  addCoinEdge(coin);
+  const faces = { traitor: "card-traitor.webp", faithful: "card-faithful.webp" };
+  const front = el("img", "triface front"), back = el("img", "triface back");
+  front.alt = role === "traitor" ? "Traitor" : "Faithful"; back.alt = "";
+  coin.appendChild(front); coin.appendChild(back); addCoinShine(coin);
+  wrap.appendChild(tiltAround(coin));
+  if (!spinMs) { front.src = back.src = faces[role]; return wrap; }
+  // until its turn the coin shows the castle emblem, so it gives nothing away
+  const other = role === "traitor" ? "faithful" : "traitor";
+  front.src = back.src = "emblem.webp";
+  const HALF = 8 + Math.floor(Math.random() * 2);       // 8 or 9 half turns, so the first face is no clue either
+  const faceAt = h => ((HALF - h) % 2 === 0) ? role : other;
+  setTimeout(() => {
+    const t0 = performance.now();
+    let shown = -1;
+    (function frame(now) {
+      const t = Math.min(1, (now - t0) / spinMs);
+      const e = 1 - Math.pow(1 - t, 3);
+      const turns = e * HALF * 180;
+      const half = Math.floor((turns + 90) / 180);
+      const phi = ((turns + 90) % 180) - 90;
+      if (half !== shown) { shown = half; front.src = back.src = faces[faceAt(half)]; }
+      coin.style.transform = "rotateY(" + (t >= 1 ? 0 : phi) + "deg)";
+      if (t < 1) requestAnimationFrame(frame); else { front.src = back.src = faces[role]; }
+    })(t0);
+  }, delayMs);
+  return wrap;
 }
 
 /* ---------- The night watch: everyone has something to do at night ---------- */
