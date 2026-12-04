@@ -31,6 +31,10 @@
   .hero { width:100%; max-width:440px; display:flex; flex-direction:column; align-items:center; gap:10px; }
   .hero h1 { margin:0; line-height:0; width:100%; }
   .hero img { display:block; width:100%; height:auto; filter:drop-shadow(0 6px 18px rgba(0,0,0,.55)); }
+  .musicbtn { position:absolute; top:10px; right:10px; z-index:5; min-height:0; padding:6px 12px; font-size:.85rem; border-radius:20px;
+    background:rgba(0,0,0,.45); color:var(--gold); border:1px solid var(--gold); }
+  .musicbtn.off { opacity:.6; }
+  #landing { position:relative; }
   .howbtn { margin-top:14px; background:transparent; color:var(--gold); border:2px solid var(--gold); border-radius:30px; padding:10px 22px; font-size:1.05rem; }
   .howbtn small { opacity:.75; font-size:.8em; }
   #howto { display:none; position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.88); align-items:center; justify-content:center; padding:12px; }
@@ -403,7 +407,9 @@
 </head>
 <body>
 
+<audio id="theme" src="theme.mp3" loop preload="auto"></audio>
 <div id="landing" class="screen on">
+  <button id="musicbtn" class="musicbtn" onclick="toggleMusic(event)" aria-label="Music"></button>
   <div class="hero">
     <h1><img src="castle-logo.webp" width="900" height="714" alt="Cloak and Lantern"></h1>
     <p class="tagline">Trust no one by candlelight.</p>
@@ -613,7 +619,56 @@ let mission = null, myTask = null, viewingMission = false, answering = false, sh
 let viewingWatch = false, watch = null, watchPick = null, watchEditing = false, watchSending = false;
 
 function fail(e) { $("err").textContent = (e && e.message) ? e.message : String(e); }
-function screen(id) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("on")); $(id).classList.add("on"); }
+function screen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("on")); $(id).classList.add("on");
+  if (id === "landing") themePlay(); else themeStop();   // the theme belongs to the start screen
+}
+
+/* ---------- The theme music on the start screen ---------- */
+let themeFade = null, themeWanted = false;
+function musicOn() { try { return localStorage.getItem("cl_music") !== "0"; } catch (e) { return true; } }
+function onLanding() { return $("landing").classList.contains("on"); }
+function howtoOpen() { return $("howto").classList.contains("on"); }
+function fadeTheme(to, ms, then) {
+  const a = $("theme"); clearInterval(themeFade);
+  const from = a.volume, t0 = Date.now();
+  themeFade = setInterval(() => {
+    const k = Math.min(1, (Date.now() - t0) / ms);
+    a.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+    if (k >= 1) { clearInterval(themeFade); if (then) then(); }
+  }, 50);
+}
+function themePlay() {
+  themeWanted = true;
+  updateMusicBtn();
+  if (!musicOn() || !onLanding() || howtoOpen()) return;
+  const a = $("theme");
+  if (!a.paused) { fadeTheme(.55, 800); return; }
+  a.volume = 0;
+  const p = a.play();
+  if (p && p.then) p.then(() => fadeTheme(.55, 2000)).catch(() => {});   // phones only allow sound after a first tap
+  else fadeTheme(.55, 2000);
+}
+function themeStop() {
+  const a = $("theme");
+  if (a.paused) return;
+  fadeTheme(0, 600, () => a.pause());
+}
+function toggleMusic(e) {
+  if (e) e.stopPropagation();
+  try { localStorage.setItem("cl_music", musicOn() ? "0" : "1"); } catch (err) {}
+  if (musicOn()) themePlay(); else themeStop();
+  updateMusicBtn();
+}
+function updateMusicBtn() {
+  const b = $("musicbtn"); if (!b) return;
+  b.textContent = musicOn() ? "\u266A Music on" : "\u266A Music off";
+  b.classList.toggle("off", !musicOn());
+}
+// browsers block sound until the player touches the page, so start the theme on the first tap
+["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => {
+  if (onLanding() && musicOn() && $("theme").paused && !howtoOpen()) themePlay();
+}, { capture: true }));
 function openDrawer() { $("side").classList.add("open"); $("scrim").classList.add("on"); }
 function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("on"); }
 
@@ -684,6 +739,7 @@ window.addEventListener("focus", () => resync());
 function openHowTo() {
   closeDrawer && closeDrawer();
   $("howto").classList.add("on");
+  const th = $("theme"); clearInterval(themeFade); th.pause();     // the music stops while the video plays
   const v = $("howvid");
   try { v.currentTime = 0; const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
@@ -691,8 +747,10 @@ function closeHowTo() {
   const v = $("howvid");
   try { v.pause(); } catch (e) {}
   $("howto").classList.remove("on");
+  if (onLanding()) themePlay();                                     // and comes back afterwards
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("howto").classList.contains("on")) closeHowTo(); });
+$("howvid").addEventListener("ended", () => setTimeout(closeHowTo, 800));
 
 /* Once the game is open, the phone's notification banners have done their job, so clear them away. */
 function clearSystemNotifications() {
@@ -717,6 +775,8 @@ async function resync() {
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 updateNotifyUI();
+updateMusicBtn();
+themePlay();
 document.querySelectorAll("[data-logo]").forEach(i => { i.src = LOGOS[i.dataset.logo]; });
 setInterval(tickClock, 1000);
 setInterval(tickRT, 500);
