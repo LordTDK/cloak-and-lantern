@@ -479,6 +479,9 @@
   img.goldshield { height:1.3em; width:1.3em; vertical-align:middle; margin-left:6px; border-radius:50%; filter:drop-shadow(0 0 4px rgba(240,200,90,.9)); }
   .botrow { display:flex; gap:8px; justify-content:center; }
   .botrow button { flex:1; }
+  .kickable { cursor:pointer; }
+  .kickable:hover .cname { text-decoration:line-through; }
+  img.fateic { height:1.2em; width:1.2em; vertical-align:middle; margin-left:6px; border-radius:50%; }
 </style>
 </head>
 <body>
@@ -1285,6 +1288,12 @@ async function beginChat() {
 }
 
 /* ---------- Lobby ---------- */
+async function kickPlayer(p) {
+  if (!confirm("Remove " + p.display_name + " from the game?" + (p.is_bot ? "" : " They can join again with the code if you change your mind."))) return;
+  const { error } = await db.rpc("kick_player", { p_game: game.id, p_player: p.id });
+  if (error) return alert(error.message);
+  await loadPlayers(); renderLobby();
+}
 async function addBot() {
   const { data, error } = await db.rpc("add_bots", { p_game: game.id, p_count: 1 });
   if (error) return alert(error.message);
@@ -1339,6 +1348,10 @@ function renderCandles(list) {
       slot.appendChild(lit);
       name.textContent = p.display_name;
       if (isHost) { slot.classList.add("hostc"); name.title = "Host"; }
+      else if (game.host_id === userId) {
+        slot.classList.add("kickable"); slot.title = "Tap to remove " + p.display_name;
+        slot.onclick = () => kickPlayer(p);
+      }
       slot.setAttribute("aria-label", p.display_name + (isHost ? " (host)" : ""));
     } else {
       name.innerHTML = "&nbsp;";
@@ -1392,10 +1405,34 @@ function onGameUpdate(g) {
 }
 
 /* ---------- Data loading ---------- */
+let fates = {};
 async function loadPlayers() {
   const { data } = await db.from("players").select("*").eq("game_id", game.id);
   players = {};
   (data || []).forEach(p => { p.display_name = (p.display_name || "").replace(/ \(bot\)$/, ""); players[p.id] = p; });
+  initialColours = null;
+  if (game.status !== "lobby" && Object.values(players).some(p => !p.alive)) {
+    const { data: f } = await db.rpc("player_fates", { p_game: game.id });
+    fates = f || {};
+  } else fates = {};
+}
+function isBanished(id) { return fates[id] === "banished"; }
+function iAmBanished() { return !!me && !me.alive && isBanished(me.id); }
+
+/* Players shown by initial: when two or more share an initial, each gets a colour, used on the plan and the roster */
+const INITIAL_COLOURS = ["#b3261e", "#1f5fa8", "#2e7d32", "#7b3fa0", "#c76a00", "#00838f", "#ad1457", "#5d4037"];
+let initialColours = null;
+function playerColour(id) {
+  if (!initialColours) {
+    initialColours = {};
+    const groups = {};
+    Object.values(players).forEach(p => { const k = (p.display_name || "?").trim().charAt(0).toUpperCase(); (groups[k] = groups[k] || []).push(p); });
+    Object.values(groups).forEach(g => {
+      if (g.length < 2) return;
+      g.sort((a, b) => a.display_name.localeCompare(b.display_name)).forEach((p, i) => initialColours[p.id] = INITIAL_COLOURS[i % INITIAL_COLOURS.length]);
+    });
+  }
+  return initialColours[id] || null;
 }
 
 async function loadRooms() {
@@ -1565,6 +1602,11 @@ function subscribe() {
       loadPlayers().then(() => {
         loadForecast();
         if (me && players[me.id]) { me = players[me.id]; showPane(curPane()); updateHostUI(); followLocation(); if (viewingCastle) loadCastle(); }
+        else if (me && game && game.status === "lobby" && game.host_id !== userId) {
+          alert("The host has removed you from this game.");
+          resetClient().then(() => { try { loadHosted(); } catch (e) {} });
+          return;
+        }
         if (hostOnly) renderConsole();
         else if (!chatStarted) renderLobby();
       });
@@ -1626,10 +1668,14 @@ function renderRoster() {
       l.appendChild(c);
     }
     const nm = el("span", goneCls(p.id), p.display_name);
+    const col = playerColour(p.id); if (col) { nm.style.color = col; nm.style.fontWeight = "bold"; nm.style.filter = "brightness(1.6)"; }
     l.appendChild(nm);
     if (p.id === me.id) l.appendChild(document.createTextNode(" (you)"));
     if (game && game.shield_shown && game.shield_holder === p.id) { const sh = el("img", "goldshield"); sh.src = "shield.webp"; sh.alt = "shield"; l.appendChild(sh); }
-    if (looksGone(p.id)) l.appendChild(el("small", "", " ghost"));
+    if (looksGone(p.id)) {
+      const ic = el("img", "fateic"); ic.src = isBanished(p.id) ? "banished.webp" : "letter-ghost.webp"; ic.alt = ""; l.appendChild(ic);
+      l.appendChild(el("small", "", isBanished(p.id) ? " banished" : " ghost"));
+    }
     mem.appendChild(l);
   });
   const canAct = priv && !ghostShown() && roomsOpen();
@@ -1712,7 +1758,9 @@ function updateOutbar() {
   }
   if (!ghostShown()) { bar.style.display = "none"; return; }
   bar.style.display = "block";
-  bar.innerHTML = "&#x1F47B; You are a ghost. You can watch everything that happens in the castle, but you can no longer speak, vote or take part.";
+  bar.innerHTML = iAmBanished()
+    ? "<img src='banished.webp' alt='' style='height:1.4em;vertical-align:middle;margin-right:6px'>You have been banished. You can watch the castle from outside, but you cannot speak, vote or enter its rooms."
+    : "&#x1F47B; You are a ghost. You can watch the game and drift unseen into any room to listen, but you can no longer speak, vote or take part.";
 }
 
 function openLetters() {
@@ -3596,8 +3644,9 @@ function renderCastle() {
       const n = Math.min(ppl.length - Math.floor(i / per) * per, per);
       const cx = c.x + c.w / 2 + ((i % per) - (n - 1) / 2) * step, cy = top + 78 + Math.floor(i / per) * step;
       const isMe = me && q.id === me.id;
-      mk("circle", { cx, cy, r: 25, fill: isMe ? "#c8962f" : "#f7efd9", stroke: ink, "stroke-width": 3 });
-      T(cx, cy + 10, (q.name || "?").trim().charAt(0).toUpperCase(), 28, { "font-weight": "bold" });
+      const col = playerColour(q.id);
+      mk("circle", { cx, cy, r: 25, fill: isMe ? "#c8962f" : col || "#f7efd9", stroke: ink, "stroke-width": 3 });
+      T(cx, cy + 10, (q.name || "?").trim().charAt(0).toUpperCase(), 28, { "font-weight": "bold", fill: col && !isMe ? "#fff" : ink });
     });
     if (ppl.length > per * rows) T(c.x + c.w / 2, c.y + c.h - 18, "+" + (ppl.length - per * rows) + " more", 22);
     const hit = mk("rect", { x: c.x, y: c.y, width: c.w, height: c.h, fill: "transparent", class: "planhit" });
@@ -3639,17 +3688,24 @@ function renderCastle() {
   } else {
     info.appendChild(el("h3", "", p.name));
     info.appendChild(el("small", "", PLACE_INFO[p.place] || ""));
-    const who = (p.people || []).map(q => q.name + (me && q.id === me.id ? " (you)" : ""));
-    info.appendChild(el("p", "", who.length ? who.join(", ") : "Nobody is here."));
+    const whoP = el("p");
+    (p.people || []).forEach((q, i) => {
+      if (i) whoP.appendChild(document.createTextNode(", "));
+      const sp = el("span", "", q.name + (me && q.id === me.id ? " (you)" : ""));
+      const col = playerColour(q.id); if (col) { sp.style.color = col; sp.style.fontWeight = "bold"; sp.style.filter = "brightness(1.6)"; }
+      whoP.appendChild(sp);
+    });
+    if (!(p.people || []).length) whoP.textContent = "Nobody is here.";
+    info.appendChild(whoP);
     const here = myLoc === p.id;
     const row = el("div", "roombtns");
     if (here) {
       const t = el("button", "", "Talk here"); t.onclick = () => openRoom(p.id); row.appendChild(t);
       const lv = el("button", "ghost", "Leave the room"); lv.onclick = leavePlace; row.appendChild(lv);
-    } else if (me && castle.open && (me.alive || ghostShown())) {
+    } else if (me && castle.open && (me.alive || (ghostShown() && !iAmBanished()))) {
       const go = el("button", "", ghostShown() ? "Drift in unseen" : "Go in"); go.onclick = () => enterPlace(p.id); row.appendChild(go);
       if (ghostShown()) info.appendChild(el("small", "", "Nobody is told when a ghost comes or goes. You hear what is said from the moment you arrive."));
-    } else info.appendChild(el("small", "", "The castle's rooms are closed right now."));
+    } else info.appendChild(el("small", "", iAmBanished() ? "The banished may watch, but they cannot enter the castle's rooms." : "The castle's rooms are closed right now."));
     info.appendChild(row);
   }
   box.appendChild(info);
@@ -4175,7 +4231,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-h";
+const APP_BUILD = "2026-12-05-i";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });

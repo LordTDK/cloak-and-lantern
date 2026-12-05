@@ -291,7 +291,7 @@ function drawCast() {
     const d = el("div", "who" + (p.shown_alive ? "" : " gone"));
     const i = el("img");
     i.src = p.shown_alive ? "candle-lit.webp" : p.fate === "murdered" ? "letter-ghost.webp"
-      : p.fate === "banished" ? (p.role === "Traitor" ? "card-traitor.webp" : "card-faithful.webp") : "candle-unlit.webp";
+      : p.fate === "banished" ? "banished.webp" : "candle-unlit.webp";
     d.appendChild(i);
     const n = el("span", "", p.name.replace(" (bot)", ""));
     d.appendChild(n);
@@ -638,7 +638,7 @@ wake();
 poll();
 
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-h";
+const APP_BUILD = "2026-12-05-i";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}

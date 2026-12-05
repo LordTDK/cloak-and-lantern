@@ -1,0 +1,4 @@
+-- Applied as Supabase migration "banished_watch_only_and_kick".
+-- _is_banished(player); player_fates(game) -> {player_id: banished|murdered|left} for the clients.
+-- enter_place: banished players cannot enter rooms (murdered ghosts still drift in unseen).
+-- kick_player(game, player): host-only, lobby only, not the host.
