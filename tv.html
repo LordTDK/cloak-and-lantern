@@ -245,7 +245,7 @@ function drawCast() {
     i.src = p.shown_alive ? "candle-lit.webp" : p.fate === "murdered" ? "letter-ghost.webp"
       : p.fate === "banished" ? (p.role === "Traitor" ? "card-traitor.webp" : "card-faithful.webp") : "candle-unlit.webp";
     d.appendChild(i);
-    const n = el("span", "", p.name.replace(" (bot)", ""));
+    const n = el("span", "", p.name.replace(" (bot)", "") + (p.shield && p.shown_alive ? " \u{1F6E1}\uFE0F" : ""));
     d.appendChild(n);
     box.appendChild(d);
   });

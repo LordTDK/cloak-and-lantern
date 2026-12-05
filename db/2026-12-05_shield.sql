@@ -1,0 +1,12 @@
+-- Cloak and Lantern: the mission shield (migrations shield_tables, shield_functions) and candle burn times (vigil_twelve_candles).
+-- letters.kind adds 'shield'; games.shield_holder; mission_shields(mission, candidate, status pending/won/lost/kept/given, holder): no policies,
+-- so nobody can see whom the shield rides on.
+-- trigger after_mission_set: when a mission's tasks are dealt, one task-holder is chosen at random as the shield's candidate.
+-- _finish_mission -> _shield_settle: the candidate wins the shield only if their task succeeded (bots decide at once); otherwise
+--   "Nobody won the shield today".
+-- shield_choose(p_game, p_give_to): the winner keeps it (null or themselves) or gives it to a living player -> _shield_decide:
+--   games.shield_holder, a 'shield' letter to every player, and a Hall line. my_shield(p_game) tells the winner to choose.
+-- An undecided winner keeps it when the round table gathers (_stage_enter).
+-- The holder cannot be murdered that night: nominate_victim refuses them on a murder night; _night_timeout, _night_resolve and the test
+-- bots never pick them. They can still be banished and recruited. At dawn (_after_night_delivered) the shield is gone.
+-- tv_state marks the holder. Candles: each burn time is the base time plus or minus up to 2 seconds, re-rolled at each relight (client).
