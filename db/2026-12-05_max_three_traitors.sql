@@ -1,0 +1,6 @@
+-- Applied as Supabase migration "max_three_traitors".
+-- deal_roles: Traitors = least(round(players/4), players-1, 3).
+-- _night_open: a recruitment night only while fewer than 3 Traitors live.
+-- _offer_close: accepting the cloak when 3 Traitors already live counts as expired.
+-- _after_traitor_leaves: a recruitment is owed only while fewer than 3 Traitors live.
+-- The Traitors' Room has always been members-only (living Traitors), host included.
