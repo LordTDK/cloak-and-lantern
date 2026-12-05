@@ -606,7 +606,7 @@
 <div id="howto" role="dialog" aria-label="How to play" onclick="if (event.target === this) closeHowTo()">
   <div class="howbox">
     <video id="howvid" controls playsinline preload="none" poster="how-to-play-poster.jpg">
-      <source src="how-to-play.mp4?v=2" type="video/mp4">
+      <source src="how-to-play.mp4?v=3" type="video/mp4">
     </video>
     <button class="ghost" onclick="closeHowTo()">Close</button>
   </div>
@@ -4231,7 +4231,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-j";
+const APP_BUILD = "2026-12-05-k";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
