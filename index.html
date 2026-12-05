@@ -1581,6 +1581,12 @@ function onGameUpdate(g) {
   if (phaseChanged && !hostOnly && chatStarted) setTimeout(() => loadWatch(true), 700);
   if (!hostOnly && chatStarted && JSON.stringify(g.event || null) !== JSON.stringify((game && game.event) || null)) setTimeout(checkEvent, 300);
   if (!hostOnly && chatStarted && game && g.stage !== game.stage) setTimeout(loadPlainSight, 900);
+  // after the mission, everyone goes back to the Hall to talk (unless a letter or the shield needs them first)
+  if (!hostOnly && chatStarted && game && g.stage === "discussion" && game.stage !== "discussion") setTimeout(() => {
+    if (viewingLetters || unreadMorningLetter() || letters.some(l => !l.read_at) || (shieldInfo && shieldInfo.choose)) return;
+    const hall = rooms.find(r => r.kind === "hall");
+    if (hall) openRoom(hall.id);
+  }, 1200);
   if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
   const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
   if (finaleChanged && chatStarted && !hostOnly) {
@@ -4619,7 +4625,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-w";
+const APP_BUILD = "2026-12-05-x";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
