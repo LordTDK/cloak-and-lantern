@@ -1,0 +1,9 @@
+-- Applied as Supabase migration "puzzle_missions_and_letter_gate".
+-- * _unopened_letters(game): players (bots aside) with unread role/survived/murdered/recruited/shield letters.
+-- * _host_ready refuses to advance while any are unopened; start_mission refuses too.
+-- * New mission kinds in _start_mission: slide (3x3, shuffled by honest moves via _slide_shuffle, 300s),
+--   cipher (Caesar shift via _caesar, key from a clue; checked by answer_mission),
+--   logic (bank of 12 puzzles, several accepted answers in mission_secrets),
+--   lock (4 unique digits in mission_secrets, 7 attempts; lock_guess RPC returns right-place / right-digit counts,
+--   history kept as JSON in mission_tasks.answer).
+-- * submit_mission_game accepts 'slide'; answer_mission rejects game-style kinds.

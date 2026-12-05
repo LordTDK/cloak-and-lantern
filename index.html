@@ -133,7 +133,7 @@
   @media (prefers-reduced-motion: reduce) { .envwrap, .sealglow, .envwrap.nudge .sealbox { animation:none; } .sealglow { box-shadow:0 0 14px 5px rgba(255,190,110,.4); } }
   .seal { width:56px; height:56px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #c0392b, #7a1a12); box-shadow:0 2px 6px rgba(0,0,0,.4); }
 
-  #peoplebtn { display:none; padding:6px 12px; min-height:36px; }
+  #peoplebtn { display:none; padding:4px 10px; min-height:34px; }
   #roster { display:none; flex-direction:column; gap:10px; padding:10px 12px; border-bottom:1px solid var(--gold); background:var(--panel); max-height:45%; overflow:auto; }
   #roster label { display:flex; align-items:center; gap:8px; min-height:36px; }
   #roster label input { min-height:0; width:20px; height:20px; }
@@ -144,20 +144,20 @@
   select { font:inherit; font-size:16px; padding:10px; border-radius:6px; border:1px solid var(--gold); min-height:44px; background:#0b1a12; color:var(--cream); }
   #forecast { display:none; padding:4px 12px; font-size:.78em; color:#cfc6a8; border-bottom:1px solid rgba(217,164,65,.35); background:#0c1d14; }
   #forecast b { color:var(--gold); font-weight:normal; font-variant-numeric:tabular-nums; }
-  #clockline { display:none; justify-content:center; padding:8px 10px 6px; background:linear-gradient(#0a1610, #0f2218); border-bottom:1px solid rgba(217,164,65,.5); }
+  #clockline { display:none; justify-content:center; padding:5px 10px 4px; background:linear-gradient(#0a1610, #0f2218); border-bottom:1px solid rgba(217,164,65,.5); }
   /* a brass plaque, engraved with the stage of the day */
-  .plaque { position:relative; min-width:min(92vw, 420px); padding:6px 30px 7px; text-align:center; border-radius:6px;
+  .plaque { position:relative; min-width:min(92vw, 420px); padding:3px 26px 4px; text-align:center; border-radius:6px;
     background:linear-gradient(180deg, #f3d48a 0%, #c8962f 38%, #a8771d 62%, #d9ad52 100%);
     border:2px solid #5c3d10; box-shadow:inset 0 1px 0 rgba(255,245,210,.8), inset 0 -2px 3px rgba(60,35,5,.55), 0 3px 10px rgba(0,0,0,.6);
     color:#2b1a05; text-shadow:0 1px 0 rgba(255,236,190,.55); }
   .plaque::before, .plaque::after { content:""; position:absolute; top:50%; width:9px; height:9px; margin-top:-4.5px; border-radius:50%;
     background:radial-gradient(circle at 35% 35%, #fff2c8, #8a5d14 60%, #4a300a); box-shadow:0 1px 1px rgba(0,0,0,.5); }
   .plaque::before { left:10px; } .plaque::after { right:10px; }
-  .pl-day { font-size:.68em; letter-spacing:.24em; text-transform:uppercase; opacity:.8; }
-  .pl-stage { font-size:1.18em; letter-spacing:.12em; text-transform:uppercase; font-weight:bold; line-height:1.15; }
-  .pl-sub { font-size:.74em; font-style:italic; opacity:.85; }
-  .pl-pips { display:flex; justify-content:center; gap:5px; margin-top:3px; }
-  .pl-pips i { width:7px; height:7px; border-radius:50%; background:rgba(60,35,5,.25); box-shadow:inset 0 1px 1px rgba(0,0,0,.4); }
+  .pl-day { font-size:.75em; letter-spacing:.14em; opacity:.75; font-weight:normal; }
+  .pl-stage { font-size:1.02em; letter-spacing:.1em; text-transform:uppercase; font-weight:bold; line-height:1.2; white-space:nowrap; }
+  .pl-sub { font-size:.7em; font-style:italic; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pl-pips { display:flex; justify-content:center; gap:4px; margin-top:2px; }
+  .pl-pips i { width:6px; height:6px; border-radius:50%; background:rgba(60,35,5,.25); box-shadow:inset 0 1px 1px rgba(0,0,0,.4); }
   .pl-pips i.done { background:rgba(60,35,5,.6); }
   .pl-pips i.now { background:#7a1a10; box-shadow:0 0 5px rgba(255,120,60,.9); }
   /* night stages: a pewter plaque */
@@ -314,8 +314,10 @@
   .offerrow button.ghost { color:var(--ink); border-color:var(--ink); }
   .offer.accepted b { color:#7a1a14; }
   /* Host-led advance bar and the round table bar */
-  #advbar { display:none; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:8px 12px; background:#1c1533; border-bottom:1px solid #b49cff; font-size:.85em; }
-  #advbar span { flex:1 1 180px; color:#d9ccff; }
+  #advbar { display:none; gap:8px; align-items:center; justify-content:space-between; flex-wrap:nowrap; padding:4px 10px; background:#1c1533; border-bottom:1px solid #b49cff; font-size:.8em; }
+  #advbar span { flex:1 1 auto; min-width:0; color:#d9ccff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #advbar button { min-height:34px; padding:4px 10px; white-space:nowrap; }
+  #advbar select { max-width:38vw; }
   #advbar button { background:#b49cff; border-color:#b49cff; color:#1c1533; }
   #advbar button:disabled { opacity:.45; }
   #hc-adv { flex-direction:column; gap:6px; }
@@ -399,9 +401,10 @@
   .plan { width:100%; height:auto; border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,.6); }
   .planhit { cursor:pointer; }
   .roominfo h3 { margin:0; } .roombtns { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
-  #placebar { display:none; align-items:center; gap:8px; padding:6px 12px; font-size:.85em; background:#1b1408; border-bottom:1px solid rgba(217,164,65,.5); }
-  #placebar span { flex:1; } #placebar button { min-height:32px; padding:4px 10px; }
-  #psbar { display:none; padding:8px 12px; font-size:.88em; background:#3a0d0d; color:#ffb0a2; border-bottom:1px solid #a0283a; }
+  #placebar { display:none; align-items:center; gap:14px; padding:3px 12px; font-size:.8em; background:#1b1408; border-bottom:1px solid rgba(217,164,65,.35); }
+  #placebar span { flex:1; opacity:.85; }
+  button.link { background:none; border:none; color:var(--gold); text-decoration:underline; min-height:28px; padding:2px 4px; font-size:1em; }
+  #psbar { display:none; padding:4px 12px; font-size:.82em; background:#3a0d0d; color:#ffb0a2; border-bottom:1px solid #a0283a; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #psov { display:none; position:fixed; inset:0; z-index:300; background:radial-gradient(circle, rgba(90,0,0,.92), rgba(0,0,0,.97)); align-items:center; justify-content:center; text-align:center; padding:20px; }
   #psov.on { display:flex; animation:psflash .9s ease; }
   @keyframes psflash { 0% { background:#c00; } }
@@ -418,6 +421,29 @@
   .vigil.ring button { position:absolute; width:16%; height:24%; transform:translate(-50%, -62%); }
   .ringmid { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); font-size:2.6em; color:#f0c869; text-shadow:0 0 18px rgba(255,170,60,.7); }
   .ringmid.dim { color:#555; text-shadow:none; }
+  .slgrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; width:min(100%, 44vh); aspect-ratio:1; margin:8px auto; background:#120d08; border:2px solid #b8913a; padding:3px; border-radius:6px; }
+  .sltile { aspect-ratio:1; padding:0; border:0; border-radius:3px; background-size:300% 300%; background-color:#2a2116; color:#e8d7a8; font-size:1.4rem; min-height:0; }
+  .sltile.gap { background:transparent; }
+  .slgrid.whole { gap:0; }
+  .slclock { text-align:center; font-size:2rem; font-variant-numeric:tabular-nums; color:#f0d58a; }
+  .slclock.low { color:#ff6b5b; }
+  .slpeek { display:block; width:min(60%, 28vh); margin:6px auto; border-radius:6px; opacity:.9; }
+  .cihelp { margin:8px 0; }
+  .cirow { display:flex; align-items:center; justify-content:center; gap:12px; margin:6px 0; }
+  .cirow button { min-width:44px; }
+  .citbl { display:grid; grid-template-columns:repeat(13, 1fr); gap:2px; font-size:.8rem; text-align:center; }
+  .cicell { display:flex; flex-direction:column; background:#1d1710; border-radius:3px; padding:2px 0; }
+  .cicell i { font-style:normal; color:#b9a77d; }
+  .cicell b { color:#f0d58a; }
+  .lkin { display:flex; gap:8px; justify-content:center; margin:10px 0; }
+  .lkdig { width:52px; height:60px; text-align:center; font-size:1.8rem; padding:0; }
+  .lklist { display:flex; flex-direction:column; gap:4px; margin:8px 0; }
+  .lkrow { display:flex; align-items:center; gap:10px; background:#1d1710; border-radius:4px; padding:4px 8px; }
+  .lknum { color:#9c8a62; width:1.2em; }
+  .lkcode { letter-spacing:2px; font-size:1.2rem; flex:1; }
+  .lkres { white-space:pre; }
+  .lkin + button { display:block; width:100%; }
+  .lkin ~ .gstat { display:block; text-align:center; margin-top:6px; }
   .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:min(100%, 40vh); margin:0 auto; }
   .memcard { aspect-ratio:254/360; min-height:0; padding:0; border:none; background:none; perspective:600px; }
   .mc-inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .35s ease; }
@@ -524,7 +550,7 @@
     <small id="hc-status"></small>
     <small id="hc-clock"></small>
     <small id="hc-forecast"></small>
-    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><select id="hc-adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option></select><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><select id="hc-adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option><option value="slide">Mission: Shattered Portrait</option><option value="cipher">Mission: Steward's Cipher</option><option value="logic">Mission: logic puzzle</option><option value="lock">Mission: Strongbox</option></select><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <small>Join code</small>
     <div id="hc-code" class="bigcode"></div>
   </div>
@@ -541,6 +567,10 @@
       <option value="memory">The Treasury Match (memory)</option>
       <option value="sequence">The Candle Sequence (follow the pattern)</option>
       <option value="anagram">The Scrambled Scrolls (anagrams)</option>
+      <option value="slide">The Shattered Portrait (slide puzzle)</option>
+      <option value="cipher">The Steward's Cipher (code)</option>
+      <option value="logic">The Riddle of the Rooms (logic)</option>
+      <option value="lock">The Strongbox (combination lock)</option>
     </select>
     <button id="hc-mstart" onclick="startMission()">Start today's mission</button>
     <button id="hc-mend" class="ghost" onclick="endMission()">End the mission now</button>
@@ -600,15 +630,14 @@
       <small id="who"></small>
     </div>
     <div id="clockline"><div class="plaque" id="plaque">
-      <div class="pl-day" id="cl-day"></div>
-      <div class="pl-stage"><span id="cl-icon"></span> <span id="cl-phase"></span></div>
+      <div class="pl-stage"><span class="pl-day" id="cl-day"></span> <span id="cl-icon"></span> <span id="cl-phase"></span></div>
       <div class="pl-sub"><span id="cl-sub"></span><span id="cl-count"></span></div>
       <div class="pl-pips" id="cl-pips"></div>
     </div></div>
     <div id="forecast"></div>
     <div id="psbar"></div>
     <div id="placebar"></div>
-    <div id="advbar"><span id="adv-why"></span><select id="adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option></select><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="advbar"><span id="adv-why"></span><select id="adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option><option value="slide">Mission: Shattered Portrait</option><option value="cipher">Mission: Steward's Cipher</option><option value="logic">Mission: logic puzzle</option><option value="lock">Mission: Strongbox</option></select><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <div id="rtbar"></div>
     <div id="clockbar">
       <span>Ready for the days to begin? Choose how the game moves through the open day, the round table and the night.</span>
@@ -1014,11 +1043,12 @@ function drawPlaque(countText) {
   const line = $("clockline"), st = curStage();
   const S = st === "morning" && game.day <= 1 ? { name: "Arrival", sub: "Meet in the Hall", icon: "\u{1F3F0}" } : STAGES[st];
   line.className = "phase-" + game.phase + " stage-" + st; line.style.display = "flex";
-  $("cl-day").textContent = game.finale_round > 0 ? "Day " + game.day + " \u00b7 The end game" : "Day " + game.day;
+  $("cl-day").textContent = (game.finale_round > 0 ? "Day " + game.day + " \u00b7 End game" : "Day " + game.day) + " \u00b7";
   $("cl-icon").textContent = S.icon;
   $("cl-phase").textContent = S.name;
+  const left = forecast && !forecast.end_at && forecast.round_tables_left ? forecast.round_tables_left + " round table" + (forecast.round_tables_left === 1 ? "" : "s") + " to go" : "";
   $("cl-sub").textContent = S.sub;
-  $("cl-count").textContent = countText ? " \u00b7 " + countText : "";
+  $("cl-count").textContent = [countText === "Host-led" ? "" : countText, left].filter(Boolean).map(x => " \u00b7 " + x).join("");
   const pips = $("cl-pips");
   if (pips.childElementCount !== STAGE_ORDER.length) { pips.innerHTML = ""; STAGE_ORDER.forEach(k => { const i = el("i"); i.title = STAGES[k].name; pips.appendChild(i); }); }
   const at = STAGE_ORDER.indexOf(st);
@@ -1544,7 +1574,7 @@ function updatePeopleBtn() {
   const r = currentRoom(), btn = $("peoplebtn");
   if (!r || viewingLetters || viewingMission || viewingRT || viewingWatch || viewingEnd || viewingCastle || r.kind === "roundtable") { btn.style.display = "none"; $("roster").style.display = "none"; return; }
   btn.style.display = "inline-block";
-  btn.textContent = "People (" + rosterIds(r).length + ")";
+  btn.textContent = "\u{1F465} " + rosterIds(r).length;
   if ($("roster").style.display === "flex") renderRoster();
 }
 
@@ -2754,7 +2784,7 @@ function renderForecast() {
   const txt = forecastText();
   const live = !!txt && (chatStarted || hostOnly);
   if (bar) {
-    bar.style.display = live && !hostOnly ? "block" : "none"; bar.innerHTML = txt;
+    bar.style.display = "none"; bar.innerHTML = txt;           // shown on the plaque instead
     bar.title = forecast && forecast.end_at ? "An estimate: one player is banished each round table and one murdered each night, until " + ENDGAME_AT + " or fewer remain. Ends " + new Date(forecast.end_at).toLocaleString() : "";
   }
   const hc = $("hc-forecast");
@@ -2863,8 +2893,8 @@ async function loadStageStatus() {
 }
 function renderAdvance() {
   const show = !!stageStatus && hostLed() && game.host_id === userId;
-  const label = stageStatus ? "Advance to " + stageStatus.next + " \u2192" : "Advance";
-  const why = stageStatus ? (stageStatus.ready ? "Everything is done. Move the game on when you are ready." : stageStatus.waiting) : "";
+  const label = stageStatus ? (hostOnly ? "Advance to " + stageStatus.next + " \u2192" : cap(stageStatus.next.replace(/^the /, "")) + " \u25B8") : "Advance";
+  const why = stageStatus ? (stageStatus.ready ? (hostOnly ? "Everything is done. Move the game on when you are ready." : "Host: ready to move on") : stageStatus.waiting) : "";
   const bar = $("advbar");
   const pickMission = !!stageStatus && stageStatus.next_stage === "mission";
   ["adv-kind", "hc-adv-kind"].forEach(id => { const k = $(id); if (k) k.style.display = pickMission ? "block" : "none"; });
@@ -2878,6 +2908,7 @@ function renderAdvance() {
     $("hc-adv-btn").textContent = label; $("hc-adv-btn").disabled = !(stageStatus && stageStatus.ready); $("hc-adv-why").textContent = why;
   }
 }
+function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
 async function advanceStage() {
   if (!stageStatus || !stageStatus.ready) return;
   if (!confirm("Move the game on to " + stageStatus.next + "?")) return;
@@ -2955,7 +2986,11 @@ const MISSION_KINDS = [
   ["riddles", "The Riddles of the Lantern Hall"],
   ["memory", "The Treasury Match (memory)"],
   ["sequence", "The Candle Sequence (follow the pattern)"],
-  ["anagram", "The Scrambled Scrolls (anagrams)"]
+  ["anagram", "The Scrambled Scrolls (anagrams)"],
+  ["slide", "The Shattered Portrait (slide puzzle)"],
+  ["cipher", "The Steward's Cipher (code)"],
+  ["logic", "The Riddle of the Rooms (logic)"],
+  ["lock", "The Strongbox (combination lock)"]
 ];
 const TREASURES = ["mem-candle.webp", "mem-coins.webp", "mem-key.webp", "mem-hourglass.webp", "mem-padlock.webp",
   "mem-crown.webp", "mem-potion.webp", "mem-dagger.webp", "mem-book.webp"];
@@ -2963,9 +2998,14 @@ const MISSION_BLURB = {
   riddles: g => "Every player has been handed a riddle of their own. Each correct answer adds " + g + " gold to the pot. You only get one attempt, so think before you answer. You may ask for help in the Hall, but not everyone wants the pot to grow.",
   memory: g => "Every player has their own table of face-down castle treasures. Match all eight pairs with no more than 8 wrong guesses and " + g + " gold goes into the pot. You get one go.",
   sequence: g => "Four candles will light up in a pattern. Repeat it. Each round adds one more candle, and one mistake puts them all out. Reach eight and " + g + " gold goes into the pot. You get one go.",
-  anagram: g => "Every player has a scrambled castle word to put right. A correct answer adds " + g + " gold to the pot. You only get one attempt."
+  anagram: g => "Every player has a scrambled castle word to put right. A correct answer adds " + g + " gold to the pot. You only get one attempt.",
+  slide: g => "A portrait has been broken into tiles. Slide them back into place within five minutes and " + g + " gold goes into the pot. The clock starts when you press Begin.",
+  cipher: g => "The steward hid a word in code: every letter has been moved along the alphabet by a secret number. Solve the clue to find that number, then work the word out. A correct answer adds " + g + " gold. One attempt.",
+  logic: g => "Every player has a puzzle to reason out. A correct answer adds " + g + " gold to the pot. You only get one attempt, so check your thinking.",
+  lock: g => "Crack a four-digit lock in seven attempts. After each try the lock tells you how many digits are right and in the right place, and how many are right but in the wrong place. Open it and " + g + " gold goes into the pot."
 };
-const TASK_TITLE = { riddles: "Your riddle", memory: "Your treasury", sequence: "Your candles", anagram: "Your scroll" };
+const TASK_TITLE = { riddles: "Your riddle", memory: "Your treasury", sequence: "Your candles", anagram: "Your scroll",
+  slide: "Your portrait", cipher: "Your cipher", logic: "Your puzzle", lock: "Your strongbox" };
 let mg = null, mgNode = null, mgSending = false;
 let shieldInfo = null, shieldAlerted = null, shieldSending = false;
 async function loadShield() {
@@ -3050,28 +3090,34 @@ function renderMission() {
       t.appendChild(el("h3", "", TASK_TITLE[kind] || "Your task"));
       const open = !myTask.answered_at && mission.status === "open";
       const why = phasesOn() && game.phase !== "day" ? "Missions can only be played during the open day." : (isOut() ? "Ghosts cannot play." : "");
-      if (kind === "memory" || kind === "sequence") {
+      if (kind === "memory" || kind === "sequence" || kind === "slide" || kind === "lock") {
         if (open) {
           if (why) t.appendChild(el("p", "", why));
           else {
             const fresh = !mgNode || mgNode.dataset.task !== String(myTask.id);
-            if (fresh) mgNode = kind === "memory" ? buildMemory(myTask) : buildSequence(myTask);
+            if (fresh) mgNode = ({ memory: buildMemory, sequence: buildSequence, slide: buildSlide, lock: buildLock })[kind](myTask);
             t.appendChild(mgNode);
             if (fresh) setTimeout(() => t.scrollIntoView({ behavior: "smooth", block: "start" }), 150);   // bring the board into view
           }
         } else if (myTask.answered_at) {
           const sc = parseInt(myTask.answer, 10) || 0;
-          t.appendChild(el("p", "", kind === "memory" ? "You matched " + sc + " of 8 pairs." : "You reached " + sc + " of 8."));
+          if (kind === "lock") t.appendChild(lockHistory(myTask));
+          else t.appendChild(el("p", "", kind === "memory" ? "You matched " + sc + " of 8 pairs." : kind === "slide" ? (myTask.correct ? "You restored the portrait in " + fmtSecs(sc) + "." : "Time ran out before the portrait was whole.") : "You reached " + sc + " of 8."));
           t.appendChild(verdictEl());
         } else t.appendChild(el("p", "", "The mission ended before you played."));
       } else {
         if (kind === "anagram" && myTask.payload) {
           t.appendChild(el("div", "scroll", myTask.payload.scrambled));
           t.appendChild(el("small", "", myTask.payload.length + " letters"));
+        } else if (kind === "cipher" && myTask.payload) {
+          t.appendChild(el("div", "scroll", myTask.payload.cipher));
+          t.appendChild(el("small", "", myTask.payload.length + " letters"));
+          t.appendChild(el("div", "riddle", "🗝 " + myTask.payload.clue));
+          if (open && !why) t.appendChild(cipherHelper());
         } else t.appendChild(el("div", "riddle", myTask.prompt));
         if (open) {
           const inp = el("input");
-          inp.id = "m-answer"; inp.placeholder = why || (kind === "anagram" ? "The castle word" : "Your answer"); inp.maxLength = 100; inp.autocomplete = "off";
+          inp.id = "m-answer"; inp.placeholder = why || (kind === "anagram" ? "The castle word" : kind === "cipher" ? "The hidden word" : "Your answer"); inp.maxLength = 100; inp.autocomplete = "off";
           inp.disabled = !!why;
           if (keep !== null) inp.value = keep;
           inp.onkeydown = e => { if (e.key === "Enter") submitAnswer(); };
@@ -3117,6 +3163,166 @@ function renderMission() {
 function verdictEl() {
   return el("div", "verdict " + (myTask.correct ? "right" : "wrong"),
     myTask.correct ? "You succeeded. Your " + mission.gold_per + " gold has gone into the pot." : "You failed. Nothing from you goes into the pot this time. Only you know that, for now.");
+}
+
+
+function fmtSecs(n) { n = Math.max(0, Math.round(n)); return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0"); }
+
+/* The Steward's Cipher: a key table the player sets, so they still do the decoding */
+function cipherHelper() {
+  const box = el("div", "cihelp");
+  box.appendChild(el("small", "", "Key table: choose a key to see which real letter each code letter stands for."));
+  const row = el("div", "cirow");
+  const minus = el("button", "ghost", "−"), plus = el("button", "ghost", "+"), lab = el("b", "", "Key 0");
+  [minus, plus].forEach(b => b.type = "button");
+  const tbl = el("div", "citbl");
+  let k = 0;
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const draw = () => {
+    lab.textContent = "Key " + k;
+    tbl.innerHTML = "";
+    for (let i = 0; i < 26; i++) {
+      const c = el("span", "cicell");
+      c.appendChild(el("i", "", A[(i + k) % 26]));
+      c.appendChild(el("b", "", A[i]));
+      tbl.appendChild(c);
+    }
+  };
+  minus.onclick = () => { k = (k + 25) % 26; draw(); };
+  plus.onclick = () => { k = (k + 1) % 26; draw(); };
+  row.appendChild(minus); row.appendChild(lab); row.appendChild(plus);
+  box.appendChild(row); box.appendChild(tbl);
+  box.appendChild(el("small", "", "Top: the code letter. Bottom: the real letter."));
+  draw();
+  return box;
+}
+
+/* The Shattered Portrait: a 3×3 slide puzzle against a five-minute clock */
+const SLIDE_ART = ["slide-castle.webp", "slide-emblem.webp", "slide-shield.webp"];
+function buildSlide(task) {
+  const node = el("div");
+  node.dataset.task = String(task.id);
+  let b = ((task.payload && task.payload.tiles) || [1, 2, 3, 4, 5, 6, 7, 0, 8]).slice();
+  const limit = (task.payload && task.payload.seconds) || 300;
+  const art = SLIDE_ART[task.id % SLIDE_ART.length];
+  const key = "cl-slide-" + task.id;
+  let started = null, over = false, timer = null;
+  try { const v = JSON.parse(localStorage.getItem(key) || "null"); if (v) { started = v.t; b = v.b; } } catch (e) {}
+  const grid = el("div", "slgrid");
+  const clock = el("div", "slclock", fmtSecs(limit));
+  const stat = el("small", "gstat", "Press Begin when you are ready. The clock starts at once.");
+  const peek = el("img", "slpeek"); peek.src = art; peek.alt = "The finished portrait";
+  const go = el("button", "", "Begin");
+  const save = () => { try { localStorage.setItem(key, JSON.stringify({ t: started, b })); } catch (e) {} };
+  const solved = () => b.every((v, i) => v === (i === 8 ? 0 : i + 1));
+  function draw() {
+    grid.innerHTML = "";
+    b.forEach((v, i) => {
+      const c = el("button", "sltile" + (v ? "" : " gap"));
+      c.type = "button";
+      if (v && started) {
+        const r = Math.floor((v - 1) / 3), col = (v - 1) % 3;
+        c.style.backgroundImage = "url(" + art + ")";
+        c.style.backgroundPosition = (col * 50) + "% " + (r * 50) + "%";
+        c.setAttribute("aria-label", "Tile " + v);
+      } else if (v) c.textContent = "?";
+      c.onclick = () => move(i);
+      grid.appendChild(c);
+    });
+  }
+  function move(i) {
+    if (!started || over) return;
+    const z = b.indexOf(0);
+    const adj = (Math.abs(i - z) === 3) || (Math.abs(i - z) === 1 && Math.floor(i / 3) === Math.floor(z / 3));
+    if (!adj) return;
+    b[z] = b[i]; b[i] = 0; save(); draw();
+    if (solved()) {
+      over = true; clearInterval(timer);
+      const used = (Date.now() - started) / 1000;
+      grid.classList.add("whole");
+      stat.textContent = "The portrait is whole again. Sealing your result…";
+      finishGame(true, Math.round(used));
+    }
+  }
+  function tick() {
+    const left = limit - (Date.now() - started) / 1000;
+    clock.textContent = fmtSecs(left);
+    clock.classList.toggle("low", left <= 30);
+    if (left <= 0 && !over) {
+      over = true; clearInterval(timer);
+      stat.textContent = "Time is up. Sealing your result…";
+      finishGame(false, limit);
+    }
+  }
+  function begin() {
+    if (!started) { started = Date.now(); save(); }
+    go.hidden = true; peek.style.display = "none";
+    stat.textContent = "Tap a tile next to the gap to slide it.";
+    draw(); tick(); timer = setInterval(tick, 500);
+  }
+  go.onclick = begin;
+  node.appendChild(clock); node.appendChild(peek); node.appendChild(grid); node.appendChild(stat); node.appendChild(go);
+  draw();
+  if (started) begin();
+  return node;
+}
+
+/* The Strongbox: four digits, seven tries, the lock tells you how close you came */
+function lockHistory(task) {
+  let h = [];
+  try { h = JSON.parse(task.answer || "[]") || []; } catch (e) {}
+  const list = el("div", "lklist");
+  if (!h.length) list.appendChild(el("small", "", "No attempts yet."));
+  h.forEach((x, i) => {
+    const r = el("div", "lkrow");
+    r.appendChild(el("span", "lknum", String(i + 1)));
+    r.appendChild(el("b", "lkcode", x.g.split("").join(" ")));
+    r.appendChild(el("span", "lkres", "🟢 " + x.p + "  🟡 " + x.d));
+    list.appendChild(r);
+  });
+  return list;
+}
+function buildLock(task) {
+  const node = el("div");
+  node.dataset.task = String(task.id);
+  const tries = (task.payload && task.payload.attempts) || 7;
+  const hist = el("div");
+  const digits = [0, 1, 2, 3].map(() => { const i = el("input", "lkdig"); i.inputMode = "numeric"; i.maxLength = 1; i.autocomplete = "off"; return i; });
+  const row = el("div", "lkin");
+  digits.forEach((d, n) => {
+    d.oninput = () => { d.value = d.value.replace(/\D/g, "").slice(-1); if (d.value && digits[n + 1]) digits[n + 1].focus(); };
+    d.onkeydown = e => { if (e.key === "Backspace" && !d.value && digits[n - 1]) digits[n - 1].focus(); if (e.key === "Enter") send(); };
+    row.appendChild(d);
+  });
+  const btn = el("button", "", "Try the lock");
+  const stat = el("small", "gstat");
+  const legend = el("small", "", "🟢 right digit, right place · 🟡 right digit, wrong place. No digit is used twice.");
+  let busy = false;
+  function show() {
+    let h = []; try { h = JSON.parse(myTask.answer || "[]") || []; } catch (e) {}
+    hist.innerHTML = ""; hist.appendChild(lockHistory(myTask));
+    stat.textContent = (tries - h.length) + " of " + tries + " attempts left";
+  }
+  async function send() {
+    if (busy) return;
+    const g = digits.map(d => d.value).join("");
+    if (!/^\d{4}$/.test(g)) return alert("Enter four digits.");
+    if (new Set(g).size < 4) return alert("No digit is used twice in this lock.");
+    busy = true; btn.disabled = true;
+    const { data, error } = await db.rpc("lock_guess", { p_mission: mission.id, p_guess: g });
+    busy = false; btn.disabled = false;
+    if (error) return alert(error.message);
+    let h = []; try { h = JSON.parse(myTask.answer || "[]") || []; } catch (e) {}
+    h.push({ g, p: data.place, d: data.digit }); myTask.answer = JSON.stringify(h);
+    digits.forEach(d => d.value = ""); digits[0].focus();
+    show();
+    if (data.solved) { stat.textContent = "Click… the strongbox swings open!"; await loadMission(); }
+    else if (data.left <= 0) { stat.textContent = "Out of attempts. The code was " + data.code + "."; setTimeout(loadMission, 2500); }
+  }
+  btn.onclick = send;
+  node.appendChild(legend); node.appendChild(hist); node.appendChild(row); node.appendChild(btn); node.appendChild(stat);
+  show();
+  return node;
 }
 
 async function finishGame(success, score) {
@@ -3437,9 +3643,9 @@ function placeBar() {
   if (!r || !r.place || !castle || !curPane || curPane() !== "chat") { bar.style.display = "none"; return; }
   const here = me && me.location === r.id;
   bar.style.display = "flex"; bar.innerHTML = "";
-  bar.appendChild(el("span", "", here ? "You are in " + r.name + "." : "You were here earlier. You are not in this room now."));
-  const plan = el("button", "ghost", "\u{1F3F0} Plan"); plan.onclick = openCastle; bar.appendChild(plan);
-  if (here) { const lv = el("button", "ghost", "Leave"); lv.onclick = leavePlace; bar.appendChild(lv); }
+  bar.appendChild(el("span", "", here ? "\u{1F4CD} You are here" : "\u{1F4CD} You have left this room"));
+  const plan = el("button", "link", "Plan"); plan.onclick = openCastle; bar.appendChild(plan);
+  if (here) { const lv = el("button", "link", "Leave"); lv.onclick = leavePlace; bar.appendChild(lv); }
 }
 
 /* ---------- Murder in plain sight ---------- */
@@ -3456,8 +3662,11 @@ function drawPlainBar() {
   if (!plainInfo || !chatStarted) { bar.style.display = "none"; return; }
   bar.style.display = "block";
   bar.textContent = plainInfo.status === "done"
-    ? "\u{1F5E1} It is done: " + plainInfo.victim + " said the word. They will fall when the day moves on."
-    : "\u{1F5E1} Murder in plain sight: get one of the Faithful to say “" + plainInfo.keyword.toUpperCase() + "” in a room where you are with them, before the round table.";
+    ? "\u{1F5E1} Done: " + plainInfo.victim + " said the word"
+    : "\u{1F5E1} Your word: " + plainInfo.keyword.toUpperCase() + "  \u24D8";
+  bar.onclick = () => alert(plainInfo.status === "done"
+    ? plainInfo.victim + " said the word. They will fall when the day moves on, and tonight you rest."
+    : "Murder in plain sight: get one of the Faithful to say \u201C" + plainInfo.keyword.toUpperCase() + "\u201D in a room where you are with them, before the round table gathers.");
 }
 // the moment of revelation, on every screen
 function checkEvent() {
