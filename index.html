@@ -476,6 +476,7 @@
     #scrim.on { display:block; }
   }
   #updbar { display:none; position:fixed; left:0; right:0; top:0; z-index:9999; background:#d9a441; color:#1a1208; text-align:center; padding:10px 12px; font-weight:bold; cursor:pointer; }
+  img.goldshield { height:1.3em; width:1.3em; vertical-align:middle; margin-left:6px; border-radius:50%; filter:drop-shadow(0 0 4px rgba(240,200,90,.9)); }
 </style>
 </head>
 <body>
@@ -1606,7 +1607,7 @@ function renderRoster() {
     const nm = el("span", goneCls(p.id), p.display_name);
     l.appendChild(nm);
     if (p.id === me.id) l.appendChild(document.createTextNode(" (you)"));
-    if (game && game.shield_shown && game.shield_holder === p.id) l.appendChild(el("small", "", " \u{1F6E1}\uFE0F shield"));
+    if (game && game.shield_shown && game.shield_holder === p.id) { const sh = el("img", "goldshield"); sh.src = "shield.webp"; sh.alt = "shield"; l.appendChild(sh); }
     if (looksGone(p.id)) l.appendChild(el("small", "", " ghost"));
     mem.appendChild(l);
   });
@@ -2702,7 +2703,7 @@ function renderMurder() {
       const b = el("button", "mpick" + (myPick === p.id ? " sel" : ""));
       b.type = "button";
       b.disabled = shielded;
-      b.appendChild(el("span", "", p.display_name + (shielded ? " \u{1F6E1}\uFE0F" : "")));
+      b.appendChild(el("span", "", p.display_name)); if (shielded) { const sh = el("img", "goldshield"); sh.src = "shield.webp"; sh.alt = "shield"; b.appendChild(sh); }
       if (shielded) b.appendChild(el("small", "", "holds the shield"));
       if (who.length) b.appendChild(el("small", "", who.join(", ")));
       b.onclick = async () => {
@@ -4133,7 +4134,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-d";
+const APP_BUILD = "2026-12-05-e";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
