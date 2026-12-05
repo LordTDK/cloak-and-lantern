@@ -16,9 +16,23 @@
   .wrap { display:grid; grid-template-rows:auto 1fr; height:100vh; padding:2vh 2.2vw; gap:2vh; }
   header { display:flex; align-items:center; gap:2vw; }
   header img.logo { height:9vh; }
-  .hgame { flex:1; min-width:0; }
-  .hgame h1 { font-size:4.2vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .hgame .phase { font-size:3vh; opacity:.9; }
+  .hgame { flex:1; min-width:0; display:flex; justify-content:center; }
+  /* the same brass plaque as on the phones */
+  .plaque { position:relative; min-width:46vw; padding:.8vh 4vw 1vh; text-align:center; border-radius:1vh;
+    background:linear-gradient(180deg, #f3d48a 0%, #c8962f 38%, #a8771d 62%, #d9ad52 100%);
+    border:.3vh solid #5c3d10; box-shadow:inset 0 .2vh 0 rgba(255,245,210,.8), inset 0 -.3vh .5vh rgba(60,35,5,.55), 0 .6vh 2vh rgba(0,0,0,.6);
+    color:#2b1a05; text-shadow:0 .1vh 0 rgba(255,236,190,.55); }
+  .plaque::before, .plaque::after { content:""; position:absolute; top:50%; width:1.4vh; height:1.4vh; margin-top:-.7vh; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #fff2c8, #8a5d14 60%, #4a300a); }
+  .plaque::before { left:1.4vw; } .plaque::after { right:1.4vw; }
+  .pl-day { font-size:1.9vh; letter-spacing:.3em; text-transform:uppercase; opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pl-stage { font-size:4.4vh; letter-spacing:.14em; text-transform:uppercase; font-weight:bold; line-height:1.1; }
+  .pl-sub { font-size:2.1vh; font-style:italic; opacity:.85; }
+  .pl-pips { display:flex; justify-content:center; gap:.8vw; margin-top:.5vh; }
+  .pl-pips i { width:1.2vh; height:1.2vh; border-radius:50%; background:rgba(60,35,5,.25); box-shadow:inset 0 .1vh .1vh rgba(0,0,0,.4); }
+  .pl-pips i.done { background:rgba(60,35,5,.6); }
+  .pl-pips i.now { background:#7a1a10; box-shadow:0 0 .8vh rgba(255,120,60,.9); }
+  body.night .plaque { background:linear-gradient(180deg, #d9dde6 0%, #9aa1b0 40%, #7c8493 62%, #b4bac6 100%); border-color:#2e3440; color:#141820; text-shadow:0 .1vh 0 rgba(255,255,255,.5); }
   .pot { display:flex; align-items:center; gap:1vw; border:.3vh solid var(--gold); border-radius:6vh; padding:1vh 2vw; background:rgba(0,0,0,.5); font-size:5vh; color:#f8e3a6; }
   .pot img { height:6vh; }
   .pot.bump { animation:bump .9s ease; }
@@ -87,7 +101,12 @@
 <div class="wrap">
   <header>
     <img class="logo" src="castle-logo.webp" alt="Cloak and Lantern">
-    <div class="hgame"><h1 id="gname">Cloak and Lantern</h1><div class="phase" id="gphase"></div></div>
+    <div class="hgame"><div class="plaque" id="plaque">
+      <div class="pl-day" id="gname">Cloak and Lantern</div>
+      <div class="pl-stage" id="gphase"></div>
+      <div class="pl-sub" id="gsub"></div>
+      <div class="pl-pips" id="gpips"></div>
+    </div></div>
     <div class="pot" id="pot"><img src="coins.webp" alt=""><span id="gold">0</span>&nbsp;gold</div>
   </header>
   <main>
@@ -147,20 +166,41 @@ async function poll() {
 setInterval(poll, 2500);
 setInterval(tick, 500);
 
-const STAGE = { morning: "Morning \u00b7 The letters", breakfast: "Breakfast", mission: "The Mission", discussion: "Open Discussions",
-  roundtable: "The Round Table", evening: "Evening", deliberation: "The Traitors Deliberate", night: "Night" };
-function phaseText() {
+const STAGES = {
+  morning:      { name: "Morning", sub: "The letters", icon: "\u2600\uFE0F" },
+  breakfast:    { name: "Breakfast", sub: "Talk over the night", icon: "\u{1F35E}" },
+  mission:      { name: "The Mission", sub: "Earn gold for the pot", icon: "\u2694\uFE0F" },
+  discussion:   { name: "Open Discussions", sub: "Talk, plot, scheme", icon: "\u{1F4AC}" },
+  roundtable:   { name: "The Round Table", sub: "Vote and banish", icon: "\u2696\uFE0F" },
+  evening:      { name: "Evening", sub: "Open discussions", icon: "\u{1F56F}\uFE0F" },
+  deliberation: { name: "Traitors Deliberate", sub: "Keep the candles lit", icon: "\u{1F5E1}\uFE0F" },
+  night:        { name: "Night", sub: "The castle sleeps", icon: "\u{1F319}" }
+};
+const ORDER = ["morning", "breakfast", "mission", "discussion", "roundtable", "evening", "deliberation", "night"];
+function drawPlaque() {
   const g = st.game;
-  if (g.status === "lobby") return "Gathering in the hall";
-  if (g.status === "finished") return "The game is over";
-  if (g.status === "closed") return "The castle is closed";
-  if (g.finale_status) return "Day " + g.day + " · The end game";
-  return "Day " + g.day + " · " + (STAGE[g.stage] || g.phase) + (g.mode === "host" ? " · Host-led" : "");
+  let top = (g.name || "Cloak and Lantern"), stage = "", sub = "", at = -1;
+  if (g.status === "lobby") { stage = "Gathering"; sub = "Join with the code below"; }
+  else if (g.status === "finished") { stage = "The Finale"; sub = "The masks come off"; top += " \u00b7 Day " + g.day; }
+  else if (g.status === "closed") { stage = "Game Over"; sub = "The castle is closed"; }
+  else {
+    const S = STAGES[g.stage] || STAGES.discussion;
+    top += " \u00b7 Day " + g.day + (g.finale_round > 0 ? " \u00b7 The end game" : "");
+    stage = S.icon + " " + S.name;
+    sub = S.sub + (g.mode === "host" ? " \u00b7 Host-led" : g.phase_ends_at ? "" : "");
+    at = ORDER.indexOf(g.stage);
+  }
+  $("gname").textContent = top; $("gphase").textContent = stage; $("gsub").textContent = sub;
+  const pips = $("gpips");
+  if (at < 0) { pips.innerHTML = ""; return; }
+  if (pips.childElementCount !== ORDER.length) { pips.innerHTML = ""; ORDER.forEach(() => pips.appendChild(el("i"))); }
+  [...pips.children].forEach((i, k) => i.className = k < at ? "done" : k === at ? "now" : "");
 }
 
 /* What the big panel shows right now, and a signature so it is only rebuilt when something changes */
 function scene() {
   const g = st.game, r = st.rt, m = st.mission, mo = st.morning;
+  if (g.status === "closed") return { kind: "closed", key: "closed" };
   if (g.status === "lobby") return { kind: "lobby", key: "lobby" + st.players.length };
   if (g.status === "finished" && st.summary) return { kind: "finale", key: "finale" };
   if (r && r.status !== "done") return { kind: "rt", key: "rt" + r.id + r.status + r.round + (r.status === "revealing" ? r.votes.length : "") + (r.status === "pleas" ? pleaIndex(r) : "") };
@@ -181,9 +221,13 @@ function pleaIndex(r) {
 
 function draw() {
   const g = st.game;
-  document.body.classList.toggle("night", g.phase === "night" && g.status === "active");
-  $("gname").textContent = g.name || "Cloak and Lantern";
-  $("gphase").textContent = phaseText();
+  document.body.classList.toggle("night", (g.phase === "night" || g.phase === "dawn") && g.status === "active");
+  // a closed game shows "Game over" for two minutes, then the screen clears for the next game
+  if (g.status === "closed") {
+    const since = g.closed_at ? serverNow() - new Date(g.closed_at).getTime() : 0;
+    if (since > 120000) { clearScreen(); return; }
+  }
+  drawPlaque();
   if (lastGold !== null && g.gold !== lastGold) { const p = $("pot"); p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
   lastGold = g.gold;
   $("gold").textContent = g.gold.toLocaleString();
@@ -228,6 +272,13 @@ function drawSpot(sc) {
   const g = st.game, r = st.rt;
   const add = (tag, cls, text) => s.appendChild(el(tag, cls, text));
   switch (sc.kind) {
+    case "closed": {
+      add("h2", "", "Game over");
+      const i = add("img", "glowimg"); i.src = "castle-logo.webp";
+      add("div", "sub", "The host has closed the castle. Thank you for playing. Trust no one by candlelight.");
+      add("div", "sub").id = "closeCount";
+      break;
+    }
     case "lobby": {
       add("h2", "", "Join the game");
       add("div", "url", "On your phone, go to " + GAME_URL);
@@ -385,9 +436,23 @@ function tally(votes) {
   return box;
 }
 
+function clearScreen() {
+  code = ""; st = null; sig = ""; lastGold = null;
+  history.replaceState(null, "", location.pathname);
+  $("spot").innerHTML = ""; $("cast").innerHTML = ""; $("feed").innerHTML = "";
+  $("codein").value = "";
+  $("entry").classList.add("on");
+}
+
 /* timers tick between polls */
 function tick() {
   if (!st) return;
+  const cc = $("closeCount");
+  if (cc && st.game.closed_at) {
+    const left = 120000 - (serverNow() - new Date(st.game.closed_at).getTime());
+    cc.textContent = left > 0 ? "This screen will clear in " + fmt(left) + "." : "";
+    if (left <= 0) { clearScreen(); return; }
+  }
   const t = $("spotTimer"); if (!t) return;
   const r = st.rt, g = st.game;
   let ends = null;
