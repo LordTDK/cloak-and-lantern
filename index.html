@@ -557,6 +557,26 @@
   @keyframes callflash { 0%,100% { border-bottom-color:#e03b2b; background:#2a1408; } 50% { border-bottom-color:#ffd27a; background:#3d1d0a; } }
   @media (prefers-reduced-motion: reduce) { #callbar.on { animation:none; } }
   #adv-btn.warn { background:#b8572b; border-color:#e08a4a; color:#fff; }
+  img.hiddenrole { width:min(200px, 55%); display:block; margin:6px auto; border-radius:50%; filter:drop-shadow(0 0 18px rgba(217,164,65,.4)); }
+  .winemblem { width:min(160px, 45%); display:block; margin:0 auto 8px; border-radius:50%; filter:drop-shadow(0 0 22px rgba(255,200,110,.5)); }
+  .purses { display:flex; flex-direction:column; gap:6px; margin:10px 0; }
+  .purse { display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid var(--gold); border-radius:10px; background:rgba(0,0,0,.25); }
+  .purse img { width:36px; } .purse b { flex:1; text-align:left; } .purse span { color:#f8e3a6; font-weight:bold; }
+  #credits { position:fixed; inset:0; z-index:80; display:none; overflow:hidden; background:#050806; }
+  #credits.on { display:block; }
+  .croll { position:absolute; left:0; right:0; top:100%; text-align:center; animation:croll 30s linear forwards; padding:0 20px; }
+  @keyframes croll { from { transform:translateY(0); } to { transform:translateY(calc(-100% - 100vh)); } }
+  .clogo { width:min(280px, 70%); margin:0 auto 24px; display:block; }
+  .cwin { font-size:2em; color:var(--gold); margin-bottom:60px; }
+  .cwin.traitors { color:#ff7a6a; }
+  .chead { display:flex; flex-direction:column; align-items:center; gap:10px; margin:40px 0 16px; font-size:1.6em; letter-spacing:.12em; text-transform:uppercase; }
+  .chead img { width:90px; border-radius:50%; }
+  .chead.faithful { color:var(--gold); } .chead.traitor { color:#ff7a6a; }
+  .cname { font-size:1.35em; margin:10px 0; color:var(--cream); }
+  .cdesign { margin-top:80px; opacity:.8; letter-spacing:.1em; text-transform:uppercase; }
+  .cby { font-size:2em; color:var(--gold); margin:8px 0 60px; }
+  .cend { font-style:italic; opacity:.85; margin-bottom:40px; }
+  .cclose { position:absolute; right:12px; top:calc(12px + env(safe-area-inset-top)); z-index:2; }
 </style>
 </head>
 <body>
@@ -2726,6 +2746,15 @@ function drawRT() {
       // their words always end "I am a…", and the coin answers it
       const words = (rt.final_words || "").trim();
       c.appendChild(el("blockquote", "fwquote", (words ? words + " " : "") + "I am a\u2026"));
+      if (rt.banished_role === "Hidden") {
+        const im = el("img", "hiddenrole"); im.src = "banished.webp"; im.alt = "";
+        c.appendChild(im);
+        c.appendChild(el("div", "roleline", "Their secret goes with them."));
+        c.appendChild(el("small", "", "With five or fewer left, the banished take their role to the grave. Faithful or Traitor? Nobody will know until the end."));
+        if (rt.status === "done") c.appendChild(el("small", "", nameOf(rt.banished) + " has left the castle."));
+        box.appendChild(c);
+        return;
+      }
       const traitor = rt.banished_role === "Traitor";
       const roleLine = el("div", "roleline " + (traitor ? "traitor" : "faithful"));
       roleLine.appendChild(el("b", "", rt.banished_role));
@@ -3194,6 +3223,7 @@ async function advanceStage() {
   loadStageStatus();
 }
 setInterval(loadStageStatus, 3000);
+setInterval(() => { if (game && ["lobby", "active"].includes(game.status)) db.rpc("heartbeat", { p_game: game.id }); }, 30000);
 
 /* ---------- The gold pot ---------- */
 function updateGold() {
@@ -4202,13 +4232,21 @@ function renderFinale(box, replay) {
 
   const total = instant ? 0 : 600 + (survivors.length - 1) * STEP + SPIN + 700;
   const win = el("div", "mcard winner " + s.winner);
-  win.appendChild(el("h2", "", s.winner === "traitors" ? "The Traitors win" : "The Faithful win"));
+  const emb = el("img", "winemblem"); emb.src = s.winner === "traitors" ? "card-traitor.webp" : "card-faithful.webp"; emb.alt = ""; win.appendChild(emb);
+  win.appendChild(el("h2", "", s.winner === "traitors" ? "The Traitors won" : "The Faithful won"));
   const who = survivors.filter(p => p.role === (s.winner === "traitors" ? "traitor" : "faithful")).map(p => p.name);
   win.appendChild(el("p", "", s.winner === "traitors"
     ? (who.length === 1 ? who[0] + " fooled the castle to the very end." : who.join(" and ") + " fooled the castle to the very end.")
     : "Not a single Traitor survived. The lantern burned true."));
-  win.appendChild(el("div", "goldicon potline", (s.winner === "traitors" ? "The Traitors take " : "The Faithful share ") +
-    s.gold.toLocaleString() + " gold" + (s.winners > 1 ? ": " + s.share.toLocaleString() + " each" : "")));
+  const purse = el("div", "purses");
+  survivors.filter(p => p.role === (s.winner === "traitors" ? "traitor" : "faithful")).forEach(p => {
+    const r = el("div", "purse"); const ci = el("img"); ci.src = "coins.webp"; ci.alt = ""; r.appendChild(ci);
+    r.appendChild(el("b", "", p.name)); r.appendChild(el("span", "", s.share.toLocaleString() + " gold"));
+    purse.appendChild(r);
+  });
+  win.appendChild(purse);
+  win.appendChild(el("small", "", "The pot of " + s.gold.toLocaleString() + " gold" + (s.winners > 1 ? " is shared between " + s.winners + "." : " goes to one.")));
+  const roll = el("button", "", "\u266A Roll the credits"); roll.onclick = () => rollCredits(s); win.appendChild(roll);
   if (!instant) { win.classList.add("late"); win.style.animationDelay = total + "ms"; }
   box.appendChild(win);
 
@@ -4236,7 +4274,41 @@ function renderFinale(box, replay) {
   if (!instant) { tale.classList.add("late"); tale.style.animationDelay = (total + 600) + "ms"; }
   box.appendChild(tale);
   if (!instant) setTimeout(() => { try { playLanding(); } catch (e) {} }, total);
+  if (!instant) setTimeout(() => { if (viewingEnd) rollCredits(s); }, total + 6000);
   markFinaleSeen();
+}
+
+/* The credits: the Faithful, then the Traitors, then the designer, over the theme music */
+function rollCredits(s) {
+  let ov = $("credits");
+  if (!ov) { ov = el("div"); ov.id = "credits"; document.body.appendChild(ov); }
+  ov.innerHTML = "";
+  const roll = el("div", "croll");
+  const top = el("img", "clogo"); top.src = "castle-logo.webp"; top.alt = ""; roll.appendChild(top);
+  roll.appendChild(el("div", "cwin " + s.winner, s.winner === "traitors" ? "The Traitors won" : "The Faithful won"));
+  const section = (title, cls, img, list) => {
+    const h = el("div", "chead " + cls); const ic = el("img"); ic.src = img; ic.alt = ""; h.appendChild(ic); h.appendChild(el("span", "", title)); roll.appendChild(h);
+    list.forEach(p => roll.appendChild(el("div", "cname", p.name.replace(/ \(bot\)$/, ""))));
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  section("The Faithful", "faithful", "card-faithful.webp", s.players.filter(p => p.role !== "traitor").sort(byName));
+  section("The Traitors", "traitor", "card-traitor.webp", s.players.filter(p => p.role === "traitor").sort(byName));
+  roll.appendChild(el("div", "cdesign", "Game designed by"));
+  roll.appendChild(el("div", "cby", "Stephen Hunt"));
+  roll.appendChild(el("div", "cend", "Trust no one by candlelight."));
+  ov.appendChild(roll);
+  const x = el("button", "ghost cclose", "Close"); x.onclick = closeCredits; ov.appendChild(x);
+  const n = s.players.length;
+  roll.style.animationDuration = (18 + n * 1.2) + "s";
+  ov.classList.add("on");
+  roll.addEventListener("animationend", () => setTimeout(closeCredits, 2500), { once: true });
+  const a = $("theme");
+  try { a.currentTime = 0; a.volume = 0; const p = a.play(); if (p && p.then) p.then(() => fadeTheme(.7, 1500)).catch(() => {}); else fadeTheme(.7, 1500); } catch (e) {}
+}
+function closeCredits() {
+  const ov = $("credits"); if (!ov || !ov.classList.contains("on")) return;
+  ov.classList.remove("on");
+  const a = $("theme"); fadeTheme(0, 1200, () => a.pause());
 }
 
 function taleFate(p) {
@@ -4529,7 +4601,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-s";
+const APP_BUILD = "2026-12-05-t";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });

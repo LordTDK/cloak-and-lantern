@@ -135,6 +135,21 @@
   .tvcard img { height:20vh; width:20vh; object-fit:cover; border-radius:1.4vh; border:.3vh solid #b8913a; }
   .tvcard.taken img { opacity:.55; }
   .tvcard.dagger img { opacity:1; border-color:#ff6b5a; box-shadow:0 0 3vh rgba(255,80,60,.9); }
+  .winemb { height:24vh; border-radius:50%; filter:drop-shadow(0 0 4vh rgba(255,200,110,.5)); }
+  h2.twin { color:var(--red); }
+  #tvcredits { position:fixed; inset:0; z-index:30; display:none; overflow:hidden; background:#050806; }
+  #tvcredits.on { display:block; }
+  .tcroll { position:absolute; left:0; right:0; top:100%; text-align:center; animation:tcroll 30s linear forwards; }
+  @keyframes tcroll { from { transform:translateY(0); } to { transform:translateY(calc(-100% - 100vh)); } }
+  .tclogo { height:34vh; margin-bottom:4vh; }
+  .tcwin { font-size:6vh; color:var(--gold); margin-bottom:10vh; } .tcwin.traitors { color:var(--red); }
+  .tchead { display:flex; flex-direction:column; align-items:center; gap:2vh; margin:8vh 0 3vh; font-size:5vh; letter-spacing:.14em; text-transform:uppercase; }
+  .tchead img { height:16vh; border-radius:50%; }
+  .tchead.faithful { color:var(--gold); } .tchead.traitor { color:var(--red); }
+  .tcname { font-size:4.2vh; margin:2vh 0; }
+  .tcdesign { margin-top:14vh; font-size:3vh; letter-spacing:.14em; text-transform:uppercase; opacity:.8; }
+  .tcby { font-size:7vh; color:var(--gold); margin:1.5vh 0 10vh; }
+  .tcend { font-size:3.4vh; font-style:italic; opacity:.85; margin-bottom:8vh; }
   @keyframes psshake { 25% { transform:translateX(-1.5vh) rotate(-3deg); } 75% { transform:translateX(1.5vh) rotate(3deg); } }
 </style>
 </head>
@@ -476,6 +491,11 @@ function drawSpot(sc) {
       } else if (r.status === "final") {
         add("h2", "", r.banished + "’s final words");
         add("div", "quote", "“" + (r.final_words ? r.final_words + " " : "") + "I am a…”");
+        if (r.role === "Hidden") {
+          const im = add("img", "glowimg"); im.src = "banished.webp"; im.style.borderRadius = "50%";
+          add("div", "sub", "Their secret goes with them. Faithful or Traitor? Nobody will know until the end.");
+          break;
+        }
         const tr = r.role === "Traitor";
         s.appendChild(coinEl(tr ? "card-traitor.webp" : "card-faithful.webp", tr ? "card-faithful.webp" : "card-traitor.webp", "rt" + r.id));
         const nm = add("div", "rolename later " + (tr ? "traitor" : "faithful"), r.role);
@@ -484,7 +504,12 @@ function drawSpot(sc) {
       break;
     }
     case "rtdone": {
-      if (r.banished) {
+      if (r.banished && r.role === "Hidden") {
+        add("h2", "", "Banished");
+        const im = add("img", "glowimg"); im.src = "banished.webp"; im.style.borderRadius = "50%";
+        add("div", "big", r.banished);
+        add("div", "sub", "Their role stays secret until the end.");
+      } else if (r.banished) {
         const tr = r.role === "Traitor";
         add("h2", "", "Banished");
         s.appendChild(coinEl(tr ? "card-traitor.webp" : "card-faithful.webp", tr ? "card-faithful.webp" : "card-traitor.webp"));
@@ -592,15 +617,18 @@ function drawSpot(sc) {
     }
     case "finale": {
       const f = st.summary, tw = f.winner === "traitors";
-      add("h2", "", tw ? "The Traitors win" : "The Faithful win");
+      const emb = add("img", "winemb"); emb.src = tw ? "card-traitor.webp" : "card-faithful.webp";
+      add("h2", tw ? "twin" : "fwin", tw ? "The Traitors won" : "The Faithful won");
       const row = add("div", "finrow");
-      f.players.filter(p => p.alive).forEach(p => {
-        const d = el("div", "fin"), i = el("img"); i.src = p.role === "traitor" ? "card-traitor.webp" : "card-faithful.webp";
+      f.players.filter(p => p.alive && p.role === (tw ? "traitor" : "faithful")).forEach(p => {
+        const d = el("div", "fin"), i = el("img"); i.src = "coins.webp"; i.style.borderRadius = "0";
         d.appendChild(i); d.appendChild(el("div", "", p.name.replace(" (bot)", "")));
-        d.appendChild(el("b", p.role, p.role === "traitor" ? "Traitor" : "Faithful"));
+        d.appendChild(el("b", tw ? "traitor" : "faithful", f.share.toLocaleString() + " gold"));
         row.appendChild(d);
       });
-      add("div", "big", (tw ? "The Traitors take " : "The Faithful share ") + f.gold.toLocaleString() + " gold" + (f.winners > 1 ? " (" + f.share.toLocaleString() + " each)" : ""));
+      add("div", "sub", "The pot of " + f.gold.toLocaleString() + " gold" + (f.winners > 1 ? " is shared between " + f.winners + "." : "."));
+      play("bell", .8);
+      setTimeout(() => { if (sig === "finale") tvCredits(f); }, 12000);
       break;
     }
     default: {
@@ -683,8 +711,33 @@ function tick() {
 wake();
 poll();
 
+// the credits roll over the theme music: the Faithful, the Traitors, and the designer
+function tvCredits(f) {
+  let ov = $("tvcredits");
+  if (!ov) { ov = el("div"); ov.id = "tvcredits"; document.body.appendChild(ov); }
+  ov.innerHTML = "";
+  const roll = el("div", "tcroll");
+  const lg = el("img", "tclogo"); lg.src = "castle-logo.webp"; roll.appendChild(lg);
+  roll.appendChild(el("div", "tcwin " + f.winner, f.winner === "traitors" ? "The Traitors won" : "The Faithful won"));
+  const sec = (title, cls, img, list) => {
+    const h = el("div", "tchead " + cls); const ic = el("img"); ic.src = img; h.appendChild(ic); h.appendChild(el("span", "", title)); roll.appendChild(h);
+    list.forEach(p => roll.appendChild(el("div", "tcname", p.name.replace(" (bot)", ""))));
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  sec("The Faithful", "faithful", "card-faithful.webp", f.players.filter(p => p.role !== "traitor").sort(byName));
+  sec("The Traitors", "traitor", "card-traitor.webp", f.players.filter(p => p.role === "traitor").sort(byName));
+  roll.appendChild(el("div", "tcdesign", "Game designed by"));
+  roll.appendChild(el("div", "tcby", "Stephen Hunt"));
+  roll.appendChild(el("div", "tcend", "Trust no one by candlelight."));
+  ov.appendChild(roll);
+  roll.style.animationDuration = (20 + f.players.length * 1.3) + "s";
+  ov.classList.add("on");
+  const a = sounds["theme"] || (sounds["theme"] = new Audio("theme.mp3"));
+  try { a.currentTime = 0; a.volume = .8; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  roll.addEventListener("animationend", () => setTimeout(() => { ov.classList.remove("on"); try { a.pause(); } catch (e) {} }, 3000), { once: true });
+}
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-s";
+const APP_BUILD = "2026-12-05-t";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}
