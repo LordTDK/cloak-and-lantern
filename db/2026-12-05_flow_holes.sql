@@ -1,0 +1,5 @@
+-- Applied as migration "host_move_on_anyway_and_handover" plus direct patches.
+-- _host_can_force / stage_status.forceable / advance_stage(game, kind, force): the host can move on past a quiet player
+--   (unopened letters, missing whispers, an unanswered offer, a mission, a round table still gathering), never in the end game.
+-- transfer_host(game, player): hand the game to another human player.
+-- _deal_roles_auto: on a clock, if the host never sent the letters, the castle sends them when the mission begins.

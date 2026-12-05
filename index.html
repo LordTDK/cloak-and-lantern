@@ -556,6 +556,7 @@
   #callbar button { flex:none; background:var(--gold); color:#1a1208; font-weight:bold; border:none; padding:10px 14px; min-height:48px; }
   @keyframes callflash { 0%,100% { border-bottom-color:#e03b2b; background:#2a1408; } 50% { border-bottom-color:#ffd27a; background:#3d1d0a; } }
   @media (prefers-reduced-motion: reduce) { #callbar.on { animation:none; } }
+  #adv-btn.warn { background:#b8572b; border-color:#e08a4a; color:#fff; }
 </style>
 </head>
 <body>
@@ -713,6 +714,7 @@
     <button class="ghost" onclick="openTV()">&#128250; Show on a TV</button>
     <div class="fsrow"><span>Text size</span><button type="button" class="ghost" onclick="setTextSize(-1)" aria-label="Smaller text">A&minus;</button><button type="button" class="ghost" onclick="setTextSize(1)" aria-label="Larger text">A+</button></div>
     <button class="ghost notifybtn" onclick="toggleNotify()"></button>
+    <button class="ghost handbtn" style="display:none" onclick="handOver()">&#128081; Hand over hosting</button>
     <button class="danger closebtn" style="display:none" onclick="closeGame()">Close game for everyone</button>
     <button class="danger leavebtn" onclick="leaveGame()">Leave game</button>
   </div>
@@ -1360,6 +1362,19 @@ async function leaveConsole() {
   loadHosted();
 }
 
+async function handOver() {
+  const humans = Object.values(players).filter(p => !p.is_bot && p.user_id !== userId).sort((a, b) => a.display_name.localeCompare(b.display_name));
+  if (!humans.length) return alert("There is nobody else to hand the game to.");
+  const pick = prompt("Hand over hosting to whom? Type the number:\n" + humans.map((p, i) => (i + 1) + ". " + p.display_name).join("\n"));
+  const p = humans[parseInt(pick, 10) - 1];
+  if (!p) return;
+  if (!confirm("Make " + p.display_name + " the host? You will stop being the host straight away.")) return;
+  const { error } = await db.rpc("transfer_host", { p_game: game.id, p_player: p.id });
+  if (error) return alert(error.message);
+  const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
+  if (g) onGameUpdate(g);
+  updateHostUI(); loadStageStatus();
+}
 async function closeGame() {
   if (!confirm("Close this game for everyone? Nobody will be able to chat, vote or take part any more. This cannot be undone.")) return;
   const { error } = await db.rpc("close_game", { p_game: game.id });
@@ -1384,6 +1399,7 @@ function updateHostUI() {
   const host = !!game && game.host_id === userId;
   const open = !!game && game.status !== "closed";
   document.querySelectorAll(".closebtn").forEach(b => { b.style.display = host && open ? "" : "none"; });
+  document.querySelectorAll(".handbtn").forEach(b => { b.style.display = host && open && game.status !== "finished" ? "" : "none"; });
   const canLeave = !!game && !!me && (game.status === "lobby" || (game.status === "active" && me.alive));
   document.querySelectorAll(".leavebtn").forEach(b => {
     b.style.display = canLeave ? "" : "none";
@@ -3149,22 +3165,29 @@ function renderAdvance() {
   ["adv-kind", "hc-adv-kind"].forEach(id => { const k = $(id); if (k) k.style.display = pickMission ? "block" : "none"; });
   if (bar) {
     bar.style.display = show && chatStarted && !hostOnly ? "flex" : "none";
-    $("adv-btn").textContent = label; $("adv-btn").disabled = !(stageStatus && stageStatus.ready); $("adv-why").textContent = why;
+    const force = !!stageStatus && !stageStatus.ready && stageStatus.forceable;
+    $("adv-btn").textContent = force ? "Move on anyway \u25B8" : label; $("adv-btn").disabled = !(stageStatus && (stageStatus.ready || force)); $("adv-why").textContent = why;
+    $("adv-btn").classList.toggle("warn", force);
   }
   const hc = $("hc-adv");
   if (hc) {
     hc.style.display = show && hostOnly ? "flex" : "none";
-    $("hc-adv-btn").textContent = label; $("hc-adv-btn").disabled = !(stageStatus && stageStatus.ready); $("hc-adv-why").textContent = why;
+    const forceH = !!stageStatus && !stageStatus.ready && stageStatus.forceable;
+    $("hc-adv-btn").textContent = forceH ? "Move on anyway \u2192" : label; $("hc-adv-btn").disabled = !(stageStatus && (stageStatus.ready || forceH)); $("hc-adv-why").textContent = why;
   }
 }
 function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
 async function advanceStage() {
-  if (!stageStatus || !stageStatus.ready) return;
-  if (!confirm("Move the game on to " + stageStatus.next + "?")) return;
+  if (!stageStatus) return;
+  const force = !stageStatus.ready && stageStatus.forceable;
+  if (!stageStatus.ready && !force) return;
+  if (force) {
+    if (!confirm(stageStatus.waiting + "\n\nMove on anyway? Use this when someone has gone quiet or left their phone. Anyone still to open a letter can read it later; an unanswered offer counts as a refusal; missing votes and whispers are simply lost.")) return;
+  } else if (!confirm("Move the game on to " + stageStatus.next + "?")) return;
   $("adv-btn").disabled = true; $("hc-adv-btn").disabled = true;
   const kindSel = hostOnly ? $("hc-adv-kind") : $("adv-kind");
   const kind = stageStatus.next_stage === "mission" && kindSel ? kindSel.value : null;
-  const { error } = await db.rpc("advance_stage", { p_game: game.id, p_kind: kind });
+  const { error } = await db.rpc("advance_stage", { p_game: game.id, p_kind: kind, p_force: force });
   if (error) alert(error.message);
   const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
   if (g) onGameUpdate(g);
@@ -4506,7 +4529,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-r";
+const APP_BUILD = "2026-12-05-s";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
