@@ -95,6 +95,14 @@
   .fsbtn { position:fixed; right:1.5vw; bottom:1.5vh; background:rgba(0,0,0,.5); color:var(--gold); font-size:2vh; opacity:.5; }
   .fsbtn:hover { opacity:1; }
   :fullscreen .fsbtn { display:none; }
+  #psov { position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center; text-align:center;
+    background:radial-gradient(circle, rgba(110,0,0,.94), rgba(0,0,0,.98)); }
+  #psov.on { display:flex; animation:psflash 1s ease; }
+  @keyframes psflash { 0% { background:#d00; } }
+  #psov img { height:30vh; border-radius:50%; animation:psshake .5s ease 3; }
+  #psov h2 { color:#ff6b5a; font-size:8vh; margin:3vh 4vw 1vh; line-height:1.1; }
+  #psov p { font-size:3.6vh; }
+  @keyframes psshake { 25% { transform:translateX(-1.5vh) rotate(-3deg); } 75% { transform:translateX(1.5vh) rotate(3deg); } }
 </style>
 </head>
 <body>
@@ -125,6 +133,7 @@
   <div class="url">Enter the game code from the host's phone</div>
 </div>
 <button class="fsbtn" onclick="goFull()">Full screen</button>
+<div id="psov"><div><img src="letter-ghost.webp" alt=""><h2 id="psname"></h2><p>One of you said the Traitors&rsquo; secret word, and paid for it.</p></div></div>
 
 <script>
 const db = supabase.createClient("https://kjvgvzreapdrjxtjcpfm.supabase.co", "sb_publishable_PINxqSLLl1Udzq6krzcrsg_LPsjHe8K");
@@ -240,6 +249,7 @@ function draw() {
     if (since > 120000) { clearScreen(); return; }
   }
   drawPlaque();
+  plainSight(g);
   if (lastGold !== null && g.gold !== lastGold) { const p = $("pot"); p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
   lastGold = g.gold;
   $("gold").textContent = g.gold.toLocaleString();
@@ -460,6 +470,18 @@ function tally(votes) {
   return box;
 }
 
+// "X has been murdered in plain sight!" fills the screen for 15 seconds, with a scream
+let evSeen = null;
+function plainSight(g) {
+  const ev = g.event;
+  if (!ev || ev.kind !== "plainsight" || evSeen === ev.id) return;
+  evSeen = ev.id;
+  if (serverNow() - new Date(ev.at).getTime() > 120000) return;
+  $("psname").textContent = ev.victim + " has been murdered in plain sight!";
+  $("psov").classList.add("on");
+  play("scream", 1);
+  setTimeout(() => $("psov").classList.remove("on"), 15000);
+}
 function clearScreen() {
   code = ""; st = null; sig = ""; lastGold = null;
   history.replaceState(null, "", location.pathname);

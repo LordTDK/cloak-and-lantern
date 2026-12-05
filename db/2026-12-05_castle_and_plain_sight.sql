@@ -1,0 +1,16 @@
+-- Cloak and Lantern: the castle, murder in plain sight, and small fixes.
+-- castle_and_plain_sight_tables: games.shield_shown, games.event; plain_sight (no policies); rooms.kind 'place' + rooms.place;
+--   players.location; room_visits (own-select).
+-- fixes_dawn_day1_bots_shield: _next_stage_day (day 1: arrival -> mission, no breakfast); stage label 'dawn'; new stage messages;
+--   bots named without "(bot)"; shield icon only once every non-bot player has read the shield letter (open_letter sets shield_shown).
+--   Murder in plain sight: at breakfast (35% chance, more than 4 alive, a Traitor alive) _plain_sight_issue gives the Traitors a random
+--   word in their room. Trigger after_message_plain: a living Faithful (not the shield holder) who says the word in a room where a
+--   living Traitor is present (place/hall: same location; private: a member; round table) is doomed. _plain_sight_reveal at the next
+--   _stage_enter: the victim dies, games.event = {kind:'plainsight', victim, at} for every screen, and the Hall announces it.
+--   Unclaimed words expire when the round table gathers. A plain-sight murder replaces that night's murder (_night_open).
+--   test_plain_sight(game) starts one on demand; my_plain_sight(game) tells living Traitors their word.
+-- castle_functions: _ensure_places (Hall plus Dining Room, Lounge, Library, Chapel, Long Gallery, Kitchens, Study, Conservatory);
+--   _move_all (stages: dawn -> Hall, breakfast -> Dining Room, evening -> Lounge, round table / night -> nowhere; a new game starts
+--   in the Hall); enter_place / leave_place log "X entered/left"; castle_state for the plan; you may only speak in the room you stand in.
+-- place_chat_visibility: restrictive policy, a place's messages are visible only for the times you were in it (room_visits).
+-- tv_state_event: the TV shows the plain-sight moment. The plan's layout is drawn on the phone, seeded from the game, Hall front-centre.
