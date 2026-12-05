@@ -66,10 +66,17 @@
   .vote i { opacity:.85; }
   .vote.new { animation:rise .6s ease; font-size:3.2vh; }
   @keyframes rise { from { opacity:0; transform:translateY(2vh); } }
-  .coinbox { width:30vh; height:30vh; perspective:1600px; }
+  .coinbox { width:30vh; height:30vh; perspective:1600px; position:relative; --half:1.6vh; }
+  .coinbox::after { content:""; position:absolute; left:12%; right:12%; bottom:-8%; height:8%; border-radius:50%; background:rgba(0,0,0,.4); filter:blur(1vh); z-index:-1; }
+  .coinbox .tilt { position:absolute; inset:0; transform-style:preserve-3d; animation:coinsway 5s ease-in-out infinite alternate both; }
+  @keyframes coinsway { from { transform:rotateX(10deg) rotateY(-24deg); } to { transform:rotateX(6deg) rotateY(24deg); } }
   .coin { position:relative; width:100%; height:100%; transform-style:preserve-3d; }
-  .coin img { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; backface-visibility:hidden; }
-  .coin img.back { transform:rotateY(180deg); }
+  .coin img { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; backface-visibility:hidden; transform:translateZ(var(--half)); }
+  .coin img.back { transform:rotateY(180deg) translateZ(var(--half)); }
+  .coin .edge { position:absolute; inset:.6%; border-radius:50%; background:radial-gradient(circle, #6b4a17 0 60%, #a87b2c 75%, #e2b65a 92%, #8a6420 100%); }
+  .coin .edge:nth-child(odd) { background:radial-gradient(circle, #5a3e12 0 60%, #8f6624 75%, #c99a42 92%, #6e4e18 100%); }
+  .coin .rim { position:absolute; top:.6%; bottom:.6%; left:calc(50% - var(--half)); width:calc(var(--half) * 2); transform:rotateY(90deg); border-radius:40% / 4%;
+    background:repeating-linear-gradient(to bottom, #e2b65a 0 .25vh, #8a6420 .25vh .5vh), #b8892f; background-blend-mode:multiply; }
   .coin.spin { animation:coinspin 6s cubic-bezier(.12,.6,.25,1) both; }
   @keyframes coinspin { from { transform:rotateY(-2160deg); } to { transform:rotateY(0deg); } }
   .later { opacity:0; animation:fadein 1s ease forwards; }
@@ -300,7 +307,12 @@ function drawFeed() {
 function coinEl(front, back, spinKey) {
   const box = el("div", "coinbox"), c = el("div", "coin");
   const f = el("img"), b = el("img", "back"); f.src = front; b.src = back;
-  c.appendChild(f); c.appendChild(b); box.appendChild(c);
+  for (let i = 0; i < 22; i++) {                                  // the coin's thickness: thin gold discs between the faces
+    const d = el("div", "edge"); d.style.transform = "translateZ(calc(var(--half) * " + (-1 + (2 * (i + .5)) / 22).toFixed(3) + "))"; c.appendChild(d);
+  }
+  c.appendChild(el("div", "rim"));
+  c.appendChild(f); c.appendChild(b);
+  const tilt = el("div", "tilt"); tilt.appendChild(c); box.appendChild(tilt);
   if (spinKey) {
     if (!spinStarted[spinKey]) {
       spinStarted[spinKey] = Date.now();
@@ -626,7 +638,7 @@ wake();
 poll();
 
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-e";
+const APP_BUILD = "2026-12-05-f";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}
