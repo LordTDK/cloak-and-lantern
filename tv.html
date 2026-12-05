@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloak and Lantern · TV</title>
+<link rel="icon" href="emblem.webp">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+  :root { --gold:#d9a441; --cream:#f1e6c8; --red:#ff7a6a; --panel:rgba(14,24,17,.82); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#060a07; color:var(--cream); font-family:Georgia, "Cardo", serif; overflow:hidden; }
+  body::before { content:""; position:fixed; inset:0; z-index:-1; background:linear-gradient(to bottom, rgba(6,10,7,.6), rgba(6,10,7,.35) 45%, rgba(6,10,7,.85)), url("castle-bg.webp") center / cover; opacity:.6; }
+  body.night::before { filter:brightness(.45) saturate(.6) hue-rotate(190deg); }
+  h1, h2, h3 { font-weight:normal; margin:0; color:var(--gold); }
+  .wrap { display:grid; grid-template-rows:auto 1fr; height:100vh; padding:2vh 2.2vw; gap:2vh; }
+  header { display:flex; align-items:center; gap:2vw; }
+  header img.logo { height:9vh; }
+  .hgame { flex:1; min-width:0; }
+  .hgame h1 { font-size:4.2vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hgame .phase { font-size:3vh; opacity:.9; }
+  .pot { display:flex; align-items:center; gap:1vw; border:.3vh solid var(--gold); border-radius:6vh; padding:1vh 2vw; background:rgba(0,0,0,.5); font-size:5vh; color:#f8e3a6; }
+  .pot img { height:6vh; }
+  .pot.bump { animation:bump .9s ease; }
+  @keyframes bump { 30% { transform:scale(1.12); box-shadow:0 0 4vh rgba(217,164,65,.8); } }
+  main { display:grid; grid-template-columns:1.85fr 1fr; gap:2vw; min-height:0; }
+  .spot, .side > section { background:var(--panel); border:.25vh solid rgba(217,164,65,.7); border-radius:2vh; }
+  .spot { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4vh 3vw; gap:2.4vh; overflow:hidden; }
+  .spot h2 { font-size:6.2vh; letter-spacing:.06em; }
+  .spot .big { font-size:7.5vh; color:#f8e3a6; }
+  .spot .sub { font-size:3.4vh; max-width:52vw; line-height:1.35; }
+  .spot .timer { font-size:8vh; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .spot .timer.urgent { color:var(--red); }
+  .side { display:grid; grid-template-rows:1fr auto; gap:2vh; min-height:0; }
+  .side > section { padding:2vh 1.6vw; min-height:0; overflow:hidden; }
+  .side h3 { font-size:3vh; margin-bottom:1.4vh; letter-spacing:.08em; text-transform:uppercase; }
+  .cast { display:grid; grid-template-columns:1fr 1fr; gap:1vh 1vw; }
+  .who { display:flex; align-items:center; gap:.8vw; font-size:2.8vh; min-width:0; }
+  .who img { height:4.4vh; width:4.4vh; object-fit:contain; flex:none; border-radius:50%; }
+  .who span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .who.gone span { color:#8b8f86; text-decoration:line-through; text-decoration-thickness:.3vh; }
+  .who small { color:#8b8f86; font-size:2vh; }
+  .feed p { margin:0 0 1.2vh; font-size:2.3vh; line-height:1.3; opacity:.88; }
+  .feed p:last-child { opacity:1; }
+  .bars { width:100%; max-width:48vw; display:flex; flex-direction:column; gap:1.4vh; }
+  .barrow { display:grid; grid-template-columns:13vw 1fr 3vw; align-items:center; gap:1vw; font-size:3.2vh; text-align:left; }
+  .bar { height:3.2vh; border-radius:2vh; background:#b8392e; border:.2vh solid #e2b65a; transition:width .6s ease; }
+  .votes { width:100%; max-width:52vw; display:flex; flex-direction:column; gap:1vh; }
+  .vote { font-size:2.8vh; text-align:left; border-left:.5vh solid var(--gold); padding:.6vh 1.2vw; background:rgba(0,0,0,.35); }
+  .vote i { opacity:.85; }
+  .vote.new { animation:rise .6s ease; font-size:3.2vh; }
+  @keyframes rise { from { opacity:0; transform:translateY(2vh); } }
+  .coinbox { width:30vh; height:30vh; perspective:1600px; }
+  .coin { position:relative; width:100%; height:100%; transform-style:preserve-3d; }
+  .coin img { position:absolute; inset:0; width:100%; height:100%; border-radius:50%; backface-visibility:hidden; }
+  .coin img.back { transform:rotateY(180deg); }
+  .coin.spin { animation:coinspin 6s cubic-bezier(.12,.6,.25,1) both; }
+  @keyframes coinspin { from { transform:rotateY(-2160deg); } to { transform:rotateY(0deg); } }
+  .later { opacity:0; animation:fadein 1s ease forwards; }
+  @keyframes fadein { to { opacity:1; } }
+  .rolename { font-size:9vh; letter-spacing:.1em; text-transform:uppercase; }
+  .rolename.traitor { color:var(--red); } .rolename.faithful { color:var(--gold); }
+  .quote { font-style:italic; font-size:4vh; max-width:55vw; line-height:1.35; }
+  .glowimg { height:26vh; filter:drop-shadow(0 0 4vh rgba(255,190,90,.5)); }
+  .candles { display:flex; gap:3vw; }
+  .candles img { height:16vh; animation:flick 2.6s ease-in-out infinite alternate; }
+  .candles img:nth-child(2) { animation-delay:-.9s; } .candles img:nth-child(3) { animation-delay:-1.7s; }
+  @keyframes flick { 50% { filter:brightness(.8); } }
+  .code { font-size:12vh; letter-spacing:.2em; color:#f8e3a6; }
+  .url { font-size:3.6vh; color:var(--gold); }
+  .progress { width:46vw; height:3vh; border-radius:2vh; border:.2vh solid var(--gold); overflow:hidden; }
+  .progress span { display:block; height:100%; background:linear-gradient(90deg, #a8781f, #f0c869); transition:width .6s; }
+  .finrow { display:flex; gap:3vw; flex-wrap:wrap; justify-content:center; }
+  .fin { display:flex; flex-direction:column; align-items:center; gap:1vh; font-size:3vh; }
+  .fin img { height:18vh; border-radius:50%; }
+  .fin b.traitor { color:var(--red); } .fin b.faithful { color:var(--gold); }
+  #entry { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:3vh; background:rgba(6,10,7,.9); z-index:10; text-align:center; }
+  #entry.on { display:flex; }
+  #entry input { font:inherit; font-size:6vh; width:30vw; text-align:center; letter-spacing:.2em; text-transform:uppercase; padding:1vh; border-radius:1vh; border:.3vh solid var(--gold); background:#0d1a12; color:var(--cream); }
+  #entry button, .fsbtn { font:inherit; font-size:3vh; padding:1.2vh 2.4vw; border-radius:1vh; border:.25vh solid var(--gold); background:var(--gold); color:#1a1208; cursor:pointer; }
+  .fsbtn { position:fixed; right:1.5vw; bottom:1.5vh; background:rgba(0,0,0,.5); color:var(--gold); font-size:2vh; opacity:.5; }
+  .fsbtn:hover { opacity:1; }
+  :fullscreen .fsbtn { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="logo" src="castle-logo.webp" alt="Cloak and Lantern">
+    <div class="hgame"><h1 id="gname">Cloak and Lantern</h1><div class="phase" id="gphase"></div></div>
+    <div class="pot" id="pot"><img src="coins.webp" alt=""><span id="gold">0</span>&nbsp;gold</div>
+  </header>
+  <main>
+    <div class="spot" id="spot"></div>
+    <div class="side">
+      <section><h3>The castle</h3><div class="cast" id="cast"></div></section>
+      <section class="feed"><h3>Announcements</h3><div id="feed"></div></section>
+    </div>
+  </main>
+</div>
+<div id="entry">
+  <img src="castle-logo.webp" alt="" style="height:26vh">
+  <h2 style="font-size:5vh">Show a game on this screen</h2>
+  <input id="codein" maxlength="8" placeholder="CODE" autocomplete="off">
+  <button onclick="useCode()">Show the game</button>
+  <div class="url">Enter the game code from the host's phone</div>
+</div>
+<button class="fsbtn" onclick="goFull()">Full screen</button>
+
+<script>
+const db = supabase.createClient("https://kjvgvzreapdrjxtjcpfm.supabase.co", "sb_publishable_PINxqSLLl1Udzq6krzcrsg_LPsjHe8K");
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const GAME_URL = "lordtdk.github.io/cloak-and-lantern";
+let code = new URLSearchParams(location.search).get("code") || "";
+let st = null, skew = 0, sig = "", lastGold = null, seenVotes = 0, spinStarted = {};
+
+function useCode() {
+  code = $("codein").value.trim().toUpperCase();
+  if (!code) return;
+  history.replaceState(null, "", "?code=" + encodeURIComponent(code));
+  $("entry").classList.remove("on");
+  poll();
+}
+$("codein").addEventListener("keydown", e => { if (e.key === "Enter") useCode(); });
+function goFull() { try { document.documentElement.requestFullscreen(); } catch (e) {} }
+// keep the TV awake
+async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+
+const serverNow = () => Date.now() + skew;
+const msLeft = iso => iso ? new Date(iso).getTime() - serverNow() : 0;
+function fmt(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+async function poll() {
+  if (!code) { $("entry").classList.add("on"); return; }
+  try {
+    const { data, error } = await db.rpc("tv_state", { p_code: code });
+    if (!error && data) {
+      if (!data.found) { $("entry").classList.add("on"); $("codein").value = code; return; }
+      skew = new Date(data.now).getTime() - Date.now();
+      st = data;
+      draw();
+    }
+  } catch (e) {}
+}
+setInterval(poll, 2500);
+setInterval(tick, 500);
+
+const PHASE = { day: "Open day", roundtable: "The round table", night: "Night", dawn: "Dawn" };
+function phaseText() {
+  const g = st.game;
+  if (g.status === "lobby") return "Gathering in the hall";
+  if (g.status === "finished") return "The game is over";
+  if (g.status === "closed") return "The castle is closed";
+  if (g.finale_status) return "Day " + g.day + " · The end game";
+  return "Day " + g.day + " · " + (PHASE[g.phase] || g.phase) + (g.mode === "host" ? " · Host-led" : "");
+}
+
+/* What the big panel shows right now, and a signature so it is only rebuilt when something changes */
+function scene() {
+  const g = st.game, r = st.rt, m = st.mission, mo = st.morning;
+  if (g.status === "lobby") return { kind: "lobby", key: "lobby" + st.players.length };
+  if (g.status === "finished" && st.summary) return { kind: "finale", key: "finale" };
+  if (r && r.status !== "done") return { kind: "rt", key: "rt" + r.id + r.status + r.round + (r.status === "revealing" ? r.votes.length : "") + (r.status === "pleas" ? pleaIndex(r) : "") };
+  if (g.finale_status === "voting") return { kind: "endvote", key: "endvote" };
+  if (r && r.status === "done" && r.day === g.day && g.phase === "roundtable") return { kind: "rtdone", key: "rtdone" + r.id };
+  if (g.phase === "night") return { kind: "night", key: "night" };
+  if (g.phase === "dawn") return { kind: "dawn", key: "dawn" };
+  if (mo && mo.day === g.day && !mo.revealed) return { kind: "letters", key: "letters" + mo.opened };
+  const missionToday = m && m.day === g.day;
+  if (mo && mo.day === g.day && mo.revealed && !missionToday) return { kind: "murder", key: "murder" + mo.day };
+  if (missionToday) return { kind: "mission", key: "mission" + m.status + m.answered + m.solved };
+  return { kind: "day", key: "day" };
+}
+function pleaIndex(r) {
+  if (!r.plea_s || !r.stage_started_at) return 0;
+  return Math.max(0, Math.min(r.tied.length - 1, Math.floor((serverNow() - new Date(r.stage_started_at).getTime()) / 1000 / r.plea_s)));
+}
+
+function draw() {
+  const g = st.game;
+  document.body.classList.toggle("night", g.phase === "night" && g.status === "active");
+  $("gname").textContent = g.name || "Cloak and Lantern";
+  $("gphase").textContent = phaseText();
+  if (lastGold !== null && g.gold !== lastGold) { const p = $("pot"); p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
+  lastGold = g.gold;
+  $("gold").textContent = g.gold.toLocaleString();
+  drawCast(); drawFeed();
+  const sc = scene();
+  if (sc.key !== sig) { sig = sc.key; drawSpot(sc); }
+  tick();
+}
+
+function drawCast() {
+  const box = $("cast"); box.innerHTML = "";
+  st.players.forEach(p => {
+    const d = el("div", "who" + (p.shown_alive ? "" : " gone"));
+    const i = el("img");
+    i.src = p.shown_alive ? "candle-lit.webp" : p.fate === "murdered" ? "letter-ghost.webp"
+      : p.fate === "banished" ? (p.role === "Traitor" ? "card-traitor.webp" : "card-faithful.webp") : "candle-unlit.webp";
+    d.appendChild(i);
+    const n = el("span", "", p.name.replace(" (bot)", ""));
+    d.appendChild(n);
+    box.appendChild(d);
+  });
+}
+function drawFeed() {
+  const box = $("feed"); box.innerHTML = "";
+  (st.hall || []).slice(-3).forEach(h => box.appendChild(el("p", "", h.body)));
+}
+
+function coinEl(front, back, spinKey) {
+  const box = el("div", "coinbox"), c = el("div", "coin");
+  const f = el("img"), b = el("img", "back"); f.src = front; b.src = back;
+  c.appendChild(f); c.appendChild(b); box.appendChild(c);
+  if (spinKey) {
+    if (!spinStarted[spinKey]) spinStarted[spinKey] = Date.now();
+    c.classList.add("spin");
+    c.style.animationDelay = -(Date.now() - spinStarted[spinKey]) + "ms";
+  }
+  return box;
+}
+
+function drawSpot(sc) {
+  const s = $("spot"); s.innerHTML = "";
+  const g = st.game, r = st.rt;
+  const add = (tag, cls, text) => s.appendChild(el(tag, cls, text));
+  switch (sc.kind) {
+    case "lobby": {
+      add("h2", "", "Join the game");
+      add("div", "url", "On your phone, go to " + GAME_URL);
+      add("div", "code", g.code);
+      add("div", "sub", st.players.length + " in the hall so far. When everyone is here, the host will begin.");
+      break;
+    }
+    case "rt": {
+      if (r.status === "gathering") {
+        add("h2", "", "The round table is gathering");
+        const c = add("div", "candles"); ["candle-lit.webp", "candle-lit.webp", "candle-lit.webp"].forEach(x => { const i = el("img"); i.src = x; c.appendChild(i); });
+        add("div", "sub", "Take your seats. The talking begins when everyone is at the table.");
+      } else if (r.status === "discussion") {
+        add("h2", "", "The round table");
+        add("div", "sub", "Make your case. Then each of you must vote to banish someone, and say why.");
+        add("div", "timer").id = "spotTimer";
+      } else if (r.status === "voting") {
+        add("h2", "", r.round === 2 ? "The revote" : "The vote");
+        add("div", "big", r.locked + " of " + r.voters + " votes locked in").id = "spotLocked";
+        add("div", "timer").id = "spotTimer";
+      } else if (r.status === "revealing" || r.status === "pleas") {
+        const votes = r.votes.filter(v => v.round === r.round);
+        if (r.status === "pleas") {
+          add("h2", "", "It is a tie");
+          const i = pleaIndex(r);
+          add("div", "big", r.tied[i] + " pleads their case");
+          add("div", "timer").id = "spotTimer";
+          add("div", "sub", "Then the others vote again, choosing between " + r.tied.join(" and ") + ".");
+        } else {
+          add("h2", "", "The votes are revealed");
+          const list = add("div", "votes");
+          votes.slice(-4).forEach((v, k, arr) => {
+            const d = el("div", "vote" + (k === arr.length - 1 ? " new" : ""));
+            d.innerHTML = "<b></b> votes for <b style='color:#ff9a8a'></b><br><i></i>";
+            d.children[0].textContent = v.voter; d.children[1].textContent = v.target; d.children[3].textContent = "“" + v.reason + "”";
+            list.appendChild(d);
+          });
+          s.appendChild(tally(votes));
+        }
+      } else if (r.status === "statement") {
+        add("h2", "", "Banished");
+        add("div", "big", r.banished);
+        add("div", "sub", "The castle has spoken. " + r.banished + " is preparing their final words…");
+      } else if (r.status === "final") {
+        add("h2", "", r.banished + "’s final words");
+        add("div", "quote", "“" + (r.final_words ? r.final_words + " " : "") + "I am a…”");
+        const tr = r.role === "Traitor";
+        s.appendChild(coinEl(tr ? "card-traitor.webp" : "card-faithful.webp", tr ? "card-faithful.webp" : "card-traitor.webp", "rt" + r.id));
+        const nm = add("div", "rolename later " + (tr ? "traitor" : "faithful"), r.role);
+        nm.style.animationDelay = Math.max(0, 6000 - (Date.now() - spinStarted["rt" + r.id])) + "ms";
+      }
+      break;
+    }
+    case "rtdone": {
+      if (r.banished) {
+        const tr = r.role === "Traitor";
+        add("h2", "", "Banished");
+        s.appendChild(coinEl(tr ? "card-traitor.webp" : "card-faithful.webp", tr ? "card-faithful.webp" : "card-traitor.webp"));
+        add("div", "big", r.banished);
+        add("div", "rolename " + (tr ? "traitor" : "faithful"), "was " + (tr ? "a Traitor" : "Faithful"));
+      } else {
+        add("h2", "", "Nobody was banished");
+        add("div", "sub", "The round table could not decide.");
+      }
+      break;
+    }
+    case "endvote": {
+      add("h2", "", "The end game");
+      add("div", "sub", "The survivors are deciding, in secret: end the game, or banish one more. A single vote to banish means another round table.");
+      add("div", "timer").id = "spotTimer";
+      break;
+    }
+    case "night": {
+      add("h2", "", "Night has fallen");
+      const c = add("div", "candles"); ["candle-lit.webp", "candle-lit.webp", "candle-lit.webp"].forEach(x => { const i = el("img"); i.src = x; c.appendChild(i); });
+      add("div", "sub", "The castle sleeps, and keeps its candles lit. Somewhere in the dark, the Traitors are choosing.");
+      break;
+    }
+    case "dawn": {
+      add("h2", "", "Dawn");
+      add("div", "sub", "Silence, until the morning letters arrive.");
+      break;
+    }
+    case "letters": {
+      const mo = st.morning;
+      add("h2", "", "The morning letters");
+      const i = add("img", "glowimg"); i.src = "envelope.webp";
+      add("div", "big", mo.opened + " of " + mo.letters + " opened");
+      add("div", "sub", "When every letter has been opened, the castle will learn what happened in the night.");
+      break;
+    }
+    case "murder": {
+      const mo = st.morning;
+      if (mo.victim) {
+        add("h2", "", "In the night…");
+        s.appendChild(coinEl("letter-ghost.webp", "letter-heart.webp", "m" + mo.day));
+        const v = add("div", "big later", mo.victim.replace(" (bot)", "") + " was murdered");
+        v.style.animationDelay = Math.max(0, 6000 - (Date.now() - spinStarted["m" + mo.day])) + "ms";
+        const sub = add("div", "sub later", "Their ghost now walks the castle.");
+        sub.style.animationDelay = v.style.animationDelay;
+      } else {
+        add("h2", "", "In the night…");
+        s.appendChild(coinEl("letter-heart.webp", "letter-ghost.webp"));
+        add("div", "big", "Nobody was murdered");
+        add("div", "sub", "Mercy, or a plan? Only the Traitors know.");
+      }
+      break;
+    }
+    case "mission": {
+      const m = st.mission;
+      add("h2", "", m.title);
+      if (m.status === "open") {
+        add("div", "sub", "Every success adds gold to the pot. Nobody will ever be told who failed.");
+        const p = add("div", "progress"), b = el("span"); b.style.width = (m.total ? 100 * m.answered / m.total : 0) + "%"; p.appendChild(b);
+        add("div", "big", m.answered + " of " + m.total + " finished");
+      } else {
+        const i = add("img", "glowimg"); i.src = "coins.webp";
+        add("div", "big", m.solved + " succeeded, " + (m.total - m.solved) + " failed");
+        add("div", "sub", "+" + m.gold_won.toLocaleString() + " gold for the pot");
+      }
+      break;
+    }
+    case "finale": {
+      const f = st.summary, tw = f.winner === "traitors";
+      add("h2", "", tw ? "The Traitors win" : "The Faithful win");
+      const row = add("div", "finrow");
+      f.players.filter(p => p.alive).forEach(p => {
+        const d = el("div", "fin"), i = el("img"); i.src = p.role === "traitor" ? "card-traitor.webp" : "card-faithful.webp";
+        d.appendChild(i); d.appendChild(el("div", "", p.name.replace(" (bot)", "")));
+        d.appendChild(el("b", p.role, p.role === "traitor" ? "Traitor" : "Faithful"));
+        row.appendChild(d);
+      });
+      add("div", "big", (tw ? "The Traitors take " : "The Faithful share ") + f.gold.toLocaleString() + " gold" + (f.winners > 1 ? " (" + f.share.toLocaleString() + " each)" : ""));
+      break;
+    }
+    default: {
+      add("h2", "", "The open day");
+      add("div", "sub", "Talk, plot and choose your friends carefully. Trust no one by candlelight.");
+    }
+  }
+}
+
+function tally(votes) {
+  const counts = {};
+  votes.forEach(v => counts[v.target] = (counts[v.target] || 0) + 1);
+  const max = Math.max(1, ...Object.values(counts));
+  const box = el("div", "bars");
+  Object.entries(counts).sort((a, b) => b[1] - a[1]).forEach(([n, c]) => {
+    const row = el("div", "barrow"); row.appendChild(el("span", "", n.replace(" (bot)", "")));
+    const bar = el("div", "bar"); bar.style.width = (100 * c / max) + "%"; row.appendChild(bar);
+    row.appendChild(el("span", "", c)); box.appendChild(row);
+  });
+  return box;
+}
+
+/* timers tick between polls */
+function tick() {
+  if (!st) return;
+  const t = $("spotTimer"); if (!t) return;
+  const r = st.rt, g = st.game;
+  let ends = null;
+  if (g.finale_status === "voting" && (!r || r.status === "done")) ends = g.finale_ends_at;
+  else if (r && r.status === "pleas") ends = new Date(new Date(r.stage_started_at).getTime() + (pleaIndex(r) + 1) * r.plea_s * 1000).toISOString();
+  else if (r) ends = r.stage_ends_at;
+  const left = msLeft(ends);
+  t.textContent = ends ? fmt(left) : "";
+  t.classList.toggle("urgent", left > 0 && left <= 10000);
+  if (r && r.status === "pleas" && sig !== scene().key) { sig = scene().key; drawSpot(scene()); }
+}
+
+wake();
+poll();
+</script>
+</body>
+</html>

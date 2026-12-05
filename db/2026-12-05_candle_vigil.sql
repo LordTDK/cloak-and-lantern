@@ -9,3 +9,9 @@
 --     alight in the last 12 seconds, otherwise 'failed'.
 --   _after_night_delivered: 'failed' halves the gold, with a Hall message; 'kept' says the gold is safe. (Plus the whispers summary.)
 --   my_night_watch: adds night, vigil_running, vigil_ends, stakes, burnt_out.
+
+-- tv_state(p_code) (migration tv_state_fn): public game state for the TV screen, callable without signing in, by join code.
+-- Only what everyone in the room may see: phase, gold, players (a murder shows only once every non-bot player has opened their
+-- morning letter), round table progress and revealed votes, banished name, final words and role once revealed, mission progress
+-- and result, the last Hall announcements, and the finale. Never roles of living players, letters or the Traitors' Room.
+-- game_summary_public(p_game): the finale, used by tv_state once the game is over (internal only).

@@ -38,6 +38,7 @@
   #landing { position:relative; }
   .howbtn { margin-top:14px; background:transparent; color:var(--gold); border:2px solid var(--gold); border-radius:30px; padding:10px 22px; font-size:1.05rem; }
   .howbtn small { opacity:.75; font-size:.8em; }
+  .tvlink { color:var(--gold); opacity:.85; font-size:.95rem; margin-top:4px; }
   #howto { display:none; position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.88); align-items:center; justify-content:center; padding:12px; }
   #howto.on { display:flex; }
   .howbox > button { background:#14100a; min-width:140px; }
@@ -419,6 +420,7 @@
     <h1><img src="castle-logo.webp" width="900" height="714" alt="Cloak and Lantern"></h1>
     <p class="tagline">Trust no one by candlelight.</p>
     <button class="howbtn" onclick="openHowTo()">&#9654; How to play <small>(under 2 minutes)</small></button>
+    <a class="tvlink" href="tv.html">&#128250; Show a game on a TV</a>
   </div>
   <div id="err"></div>
   <div id="hosted" style="display:contents"></div>
@@ -542,6 +544,7 @@
     <button id="skipbtn" class="ghost" style="display:none" onclick="skipPhase()">Skip to next phase (test)</button>
     <button id="stopbtn" class="ghost" style="display:none" onclick="stopClock()">Stop the clock</button>
     <button class="ghost" onclick="openHowTo()">&#9654; How to play</button>
+    <button class="ghost" onclick="openTV()">&#128250; Show on a TV</button>
     <button class="ghost notifybtn" onclick="toggleNotify()"></button>
     <button class="danger closebtn" style="display:none" onclick="closeGame()">Close game for everyone</button>
     <button class="danger leavebtn" onclick="leaveGame()">Leave game</button>
@@ -746,6 +749,13 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { missed = 0; document.title = BASE_TITLE; clearSystemNotifications(); resync(); }
 });
 window.addEventListener("focus", () => resync());
+/* The TV screen: a page that shows the game for everyone in the room */
+function openTV() {
+  if (!game) return;
+  const url = location.href.replace(/[^/]*([?#].*)?$/, "") + "tv.html?code=" + encodeURIComponent(game.join_code || "");
+  window.open(url, "_blank");
+}
+
 /* The how-to-play video */
 function openHowTo() {
   closeDrawer && closeDrawer();
