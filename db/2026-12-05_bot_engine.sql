@@ -1,0 +1,10 @@
+-- Applied as Supabase migration "bot_engine".
+-- bot_plans: when each bot will do each thing (a random 1-30 s after it first notices).
+-- _bot_score / _bot_danger / _bot_pick: bots judge players from public evidence (morning whispers, votes,
+--   who helped banish a Faithful, who voted for them); bot Traitors never pick fellow Traitors and murder the
+--   Faithful who vote for Traitors most; they follow a human Traitor's choice when there is one.
+-- _bots_tick(game, force): missions (bot Traitors always fail; Faithful bots succeed 70%), shield, round table
+--   (seats, discussion lines naming suspects, votes with reasons, pleas, final words), end-game vote, whispers,
+--   murder choice, recruitment offers, wandering and chat. Run every 5 s from _tick_all_roundtables.
+-- Faithful bots now have a 35% chance each to keep their candles in the vigil.
+-- add_bots / remove_bot: host-only, in the lobby, not a test tool.

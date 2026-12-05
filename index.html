@@ -477,6 +477,8 @@
   }
   #updbar { display:none; position:fixed; left:0; right:0; top:0; z-index:9999; background:#d9a441; color:#1a1208; text-align:center; padding:10px 12px; font-weight:bold; cursor:pointer; }
   img.goldshield { height:1.3em; width:1.3em; vertical-align:middle; margin-left:6px; border-radius:50%; filter:drop-shadow(0 0 4px rgba(240,200,90,.9)); }
+  .botrow { display:flex; gap:8px; justify-content:center; }
+  .botrow button { flex:1; }
 </style>
 </head>
 <body>
@@ -530,6 +532,11 @@
     <div id="lb-list" class="candles" role="list"></div>
   </div>
   <div id="lb-host">
+    <div class="botrow">
+      <button type="button" class="ghost" onclick="addBot()">&#129302; Add a bot</button>
+      <button type="button" class="ghost" id="lb-rmbot" onclick="removeBot()">Remove a bot</button>
+    </div>
+    <small id="lb-bots">Short of players? Bots fill empty places. They play their part: talk, vote, whisper and, if dealt the cloak, scheme.</small>
     <button id="lb-start" onclick="startGame()">Start the game</button>
     <small id="lb-hint"></small>
   </div>
@@ -1278,6 +1285,17 @@ async function beginChat() {
 }
 
 /* ---------- Lobby ---------- */
+async function addBot() {
+  const { data, error } = await db.rpc("add_bots", { p_game: game.id, p_count: 1 });
+  if (error) return alert(error.message);
+  if (!data) alert("The castle is full.");
+  await loadPlayers(); renderLobby();
+}
+async function removeBot() {
+  const { error } = await db.rpc("remove_bot", { p_game: game.id });
+  if (error) return alert(error.message);
+  await loadPlayers(); renderLobby();
+}
 function renderLobby() {
   if (!game) return;
   const list = Object.values(players).sort((a, b) => new Date(a.joined_at) - new Date(b.joined_at));
@@ -1291,6 +1309,9 @@ function renderLobby() {
   $("lb-wait").style.display = iAmHost ? "none" : "block";
   const enough = list.length >= MIN_PLAYERS;
   $("lb-start").disabled = !enough;
+  const nb = list.filter(p => p.is_bot).length;
+  $("lb-rmbot").style.display = nb ? "" : "none";
+  $("lb-bots").textContent = nb ? nb + (nb === 1 ? " bot is" : " bots are") + " filling places. Bots play their part: they talk, vote, whisper and, if dealt the cloak, scheme." : "Short of players? Bots can fill empty places and play their part.";
   $("lb-hint").textContent = enough ? "" : "Waiting for at least " + MIN_PLAYERS + " players (" + list.length + " so far).";
 }
 
@@ -4154,7 +4175,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-g";
+const APP_BUILD = "2026-12-05-h";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
