@@ -1,0 +1,9 @@
+-- Applied as Supabase migrations "sconce_endgame_tables", "sconce_endgame_functions", "finale_status_values".
+-- finale_votes: + suspect, reason, reveal_pos (choice 'end' = green flame, 'banish' = red flame).
+-- games: + finale_stage_at; finale_status in voting | revealing | banishing | cards | cards_done.
+-- finale_cards: one face-down card per survivor at a stalemate, all hearts but one dagger.
+-- Flow: _finale_open (unlit sconces) -> finale_choose -> _finale_resolve (no-shows burn red; random reveal order)
+--   -> _finale_after_reveal: all green = _game_finish; any red = extra round table (_rt_open_extra).
+--   A tied end-game round table (any round) is a stalemate: _finale_cards_open -> finale_pick -> _finale_cards_resolve
+--   (dagger holder assassinated, role kept secret) -> _finale_after_cards -> new sconce round, or finish if <= 2 remain.
+-- finale_state (phones), tv_state.finale (TV); bots vote with suspects and reasons, and draw cards in their own time.

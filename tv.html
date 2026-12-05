@@ -122,6 +122,19 @@
   .planwrap { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1vh; min-height:0; }
   .tvplan { flex:1; min-height:0; max-width:100%; border-radius:1vh; box-shadow:0 0 3vh rgba(0,0,0,.6); }
   .corridor { font-size:2.6vh; font-style:italic; }
+  .tvsconces { display:flex; gap:1.5vw; width:100%; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+  .tvsconce { display:flex; flex-direction:column; align-items:center; gap:1vh; width:12vw; }
+  .tvsconce img { height:30vh; }
+  .tvsconce.green img, .tvsconce.red img { animation:tvignite 1.4s ease-out; }
+  @keyframes tvignite { 0% { filter:brightness(.3); } 40% { filter:brightness(1.8); } }
+  .tvplaque { padding:.6vh 1.4vw; border-radius:.8vh; font-weight:bold; font-size:3vh; color:#2b1a05; white-space:nowrap;
+    background:linear-gradient(180deg, #f3d48a 0%, #c8962f 45%, #a8771d 70%, #d9ad52 100%); border:.25vh solid #5c3d10; }
+  .tvreason { font-size:2.2vh; font-style:italic; color:#ffb3a6; line-height:1.25; }
+  .tvcards { display:flex; gap:2vw; justify-content:center; }
+  .tvcard { display:flex; flex-direction:column; align-items:center; gap:1vh; }
+  .tvcard img { height:20vh; width:20vh; object-fit:cover; border-radius:1.4vh; border:.3vh solid #b8913a; }
+  .tvcard.taken img { opacity:.55; }
+  .tvcard.dagger img { opacity:1; border-color:#ff6b5a; box-shadow:0 0 3vh rgba(255,80,60,.9); }
   @keyframes psshake { 25% { transform:translateX(-1.5vh) rotate(-3deg); } 75% { transform:translateX(1.5vh) rotate(3deg); } }
 </style>
 </head>
@@ -242,7 +255,9 @@ function scene() {
   if (g.status === "lobby") return { kind: "lobby", key: "lobby" + st.players.length };
   if (g.status === "finished" && st.summary) return { kind: "finale", key: "finale" };
   if (r && r.status !== "done") return { kind: "rt", key: "rt" + r.id + r.status + r.round + (r.status === "revealing" ? r.votes.length : "") + (r.status === "pleas" ? pleaIndex(r) : "") };
-  if (g.finale_status === "voting") return { kind: "endvote", key: "endvote" };
+  const fz = st.finale;
+  if (fz && ["voting", "revealing"].includes(fz.status)) return { kind: "sconces", key: "sconces" + fz.round + fz.status + fz.voted + "-" + fz.votes.length };
+  if (fz && ["cards", "cards_done"].includes(fz.status)) return { kind: "cards", key: "cards" + fz.round + fz.status + JSON.stringify((fz.cards || []).map(c => c.who)) };
   if (r && r.status === "done" && r.day === g.day && g.phase === "roundtable") {
     if (!rtDoneSeen[r.id]) rtDoneSeen[r.id] = Date.now();
     if (Date.now() - rtDoneSeen[r.id] < 10000 && g.stage === "roundtable") return { kind: "rtdone", key: "rtdone" + r.id };
@@ -487,6 +502,37 @@ function drawSpot(sc) {
       add("div", "sub", (r && r.banished ? r.banished + " has gone. " : "") + "Gather in the Lounge: this is your last chance to talk before night falls, and the Traitors choose again.");
       break;
     }
+    case "sconces": {
+      const fz = st.finale, votes = {}; fz.votes.forEach(v => votes[v.player] = v);
+      add("h2", "", fz.status === "voting" ? "The end game" : "The sconces light…");
+      add("div", "sub", fz.status === "voting" ? "End the game, or name a suspect. " + fz.voted + " of " + fz.players.length + " have locked in." : "Green: no Traitors remain. Red: a suspect is named.");
+      const row = add("div", "tvsconces");
+      fz.players.forEach(p => {
+        const v = votes[p.id];
+        const cell = el("div", "tvsconce" + (v ? (v.choice === "end" ? " green" : " red") : ""));
+        const im = el("img"); im.src = v ? (v.choice === "end" ? "sconce-green.webp" : "sconce-red.webp") : "sconce-unlit.webp"; cell.appendChild(im);
+        cell.appendChild(el("div", "tvplaque", p.name));
+        if (v && v.choice === "banish") cell.appendChild(el("div", "tvreason", v.suspect ? "Suspects " + v.suspect + ": “" + v.reason + "”" : v.reason));
+        row.appendChild(cell);
+      });
+      if (fz.votes.length) play("bell", .35);
+      if (fz.status === "voting") add("div", "timer").id = "spotTimer";
+      break;
+    }
+    case "cards": {
+      const fz = st.finale;
+      add("h2", "", fz.status === "cards" ? "Stalemate" : (fz.victim ? fz.victim + " drew the dagger" : "The cards are turned"));
+      add("div", "sub", fz.status === "cards" ? "One card each, all hearts but one dagger. Whoever draws the dagger is assassinated." : "They have been assassinated, and their secret goes with them.");
+      const row = add("div", "tvcards");
+      (fz.cards || []).forEach(c => {
+        const cell = el("div", "tvcard" + (c.who ? " taken" : "") + (c.card === "dagger" ? " dagger" : ""));
+        const im = el("img"); im.src = c.card ? (c.card === "dagger" ? "mem-dagger.webp" : "letter-heart.webp") : "mem-back.webp"; cell.appendChild(im);
+        cell.appendChild(el("div", "tvplaque", c.who || "?"));
+        row.appendChild(cell);
+      });
+      if (fz.status === "cards_done") play(fz.victim ? "scream" : "bell", .7);
+      break;
+    }
     case "endvote": {
       add("h2", "", "The end game");
       add("div", "sub", "The survivors are deciding, in secret: end the game, or banish one more. A single vote to banish means another round table.");
@@ -625,7 +671,7 @@ function tick() {
   const t = $("spotTimer"); if (!t) return;
   const r = st.rt, g = st.game;
   let ends = null;
-  if (g.finale_status === "voting" && (!r || r.status === "done")) ends = g.finale_ends_at;
+  if (["voting", "cards"].includes(g.finale_status) && (!r || r.status === "done")) ends = g.finale_ends_at;
   else if (r && r.status === "pleas") ends = new Date(new Date(r.stage_started_at).getTime() + (pleaIndex(r) + 1) * r.plea_s * 1000).toISOString();
   else if (r) ends = r.stage_ends_at;
   const left = msLeft(ends);
@@ -638,7 +684,7 @@ wake();
 poll();
 
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-k";
+const APP_BUILD = "2026-12-05-m";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}

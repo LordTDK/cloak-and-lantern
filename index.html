@@ -369,6 +369,26 @@
   .endchoices { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0; }
   .endchoice { min-height:64px; font-size:1.05em; background:transparent; color:var(--cream); border:2px solid var(--gold); }
   .endchoice.sel { background:var(--gold); color:#1a1208; box-shadow:0 0 16px rgba(217,164,65,.5); }
+  .sconces { display:grid; grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); gap:8px; }
+  .sconce { display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; }
+  .sconce img { width:100%; max-width:110px; max-height:170px; aspect-ratio:274/436; object-fit:contain; }
+  .sconce.ignite img { animation:ignite 1.2s ease-out; }
+  @keyframes ignite { 0% { filter:brightness(.3); transform:scale(.96); } 40% { filter:brightness(1.8); } 100% { filter:none; transform:none; } }
+  .nplaque { padding:3px 8px; border-radius:6px; font-size:.85em; font-weight:bold; letter-spacing:.04em; color:#2b1a05; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    background:linear-gradient(180deg, #f3d48a 0%, #c8962f 45%, #a8771d 70%, #d9ad52 100%); border:2px solid #5c3d10; box-shadow:inset 0 1px 0 rgba(255,245,210,.8); }
+  .sconce.red .nplaque { box-shadow:0 0 12px rgba(255,80,60,.7); }
+  .sconce.green .nplaque { box-shadow:0 0 12px rgba(90,220,120,.6); }
+  .sreason { color:#ffb3a6; font-style:italic; line-height:1.25; font-size:.8em; }
+  .endnote { display:block; text-align:center; opacity:.85; }
+  #end-reason { width:100%; min-height:64px; font:inherit; }
+  .cardrow { display:grid; grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); gap:8px; }
+  .fcard { display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; text-align:center; }
+  .fcard img { width:100%; max-width:120px; aspect-ratio:1; object-fit:cover; border-radius:10px; border:2px solid #b8913a; transition:transform .5s; }
+  .fcard.taken:not(.up) img { opacity:.25; filter:grayscale(1); }
+  .fcard.taken.mine:not(.up) img, .fcard.mine img { box-shadow:0 0 14px rgba(240,200,90,.9); opacity:1; filter:none; }
+  .fcard.up img { animation:flipin .7s ease; }
+  .fcard.up.dagger img { border-color:#ff6b5a; box-shadow:0 0 18px rgba(255,80,60,.9); }
+  @keyframes flipin { from { transform:rotateY(90deg); } }
   .finale { text-align:center; }
   .finrow { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; padding:6px 0; }
   .fincell { width:120px; display:flex; flex-direction:column; align-items:center; gap:4px; }
@@ -1384,7 +1404,8 @@ function onGameUpdate(g) {
   const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
   if (finaleChanged && chatStarted && !hostOnly) {
     if (g.status === "finished" && game.status !== "finished") alertUser("The game is over", "Open the Finale to see who was who.", "start");
-    else if (g.finale_status === "voting" && game.finale_status !== "voting" && me && me.alive) alertUser("The end game", "Choose: end the game, or banish one more.", "rt");
+    else if (g.finale_status === "voting" && game.finale_status !== "voting" && me && me.alive) alertUser("The end game", "Light your sconce: end the game, or name a suspect.", "rt");
+    else if (g.finale_status === "cards" && game.finale_status !== "cards" && me && me.alive) alertUser("Stalemate", "Draw a card. One of them is a dagger.", "rt");
     setTimeout(() => loadFinale(true), 600);
     setTimeout(loadStageStatus, 900);
   }
@@ -1468,7 +1489,7 @@ async function loadRooms() {
   box.appendChild(mb);
   if (endTabOpen()) {
     const fin = game.status === "finished";
-    const eNew = !fin && game.finale_status === "voting" && me && me.alive && !(finale && finale.mine);
+    const eNew = !fin && me && me.alive && ((game.finale_status === "voting" && !(finale && finale.mine)) || (game.finale_status === "cards" && !(finale && (finale.cards || []).some(k => k.mine))));
     const eb = document.createElement("button");
     eb.className = "room" + (viewingEnd ? " sel" : "") + (eNew || (fin && !finaleSeen()) ? " new" : "");
     eb.textContent = fin ? "\u{1F3C6} The Finale" : "⚖️ End game" + (eNew ? " (choose)" : "");
@@ -3797,7 +3818,6 @@ function endTabOpen() {
 
 async function loadFinale(autoOpen) {
   if (!game || !chatStarted) return;
-  const wasOpen = endTabOpen() && game.status === "active" && game.finale_status === "voting";
   if (game.status === "finished" && game.winner) {
     if (!summary) {
       const { data } = await db.rpc("game_summary", { p_game: game.id });
@@ -3805,15 +3825,20 @@ async function loadFinale(autoOpen) {
     }
   } else summary = null;
   if (game.status === "active" && game.finale_round > 0) {
-    const { data } = await db.rpc("my_finale", { p_game: game.id });
+    const { data } = await db.rpc("finale_state", { p_game: game.id });
     finale = data || null;
+    if (finale) { finale.skew = new Date(finale.now).getTime() - Date.now(); }
   } else finale = null;
   if (autoOpen && endTabOpen() && !viewingEnd && !viewingLetters) {
-    if (game.status === "finished" || (game.finale_status === "voting" && me && me.alive && !(finale && finale.mine))) openEnd();
+    if (game.status === "finished" || (["voting", "revealing", "cards", "cards_done"].includes(game.finale_status) && !(finale && finale.mine && game.finale_status === "voting"))) openEnd();
   }
   if (viewingEnd) renderEnd();
   loadRooms();
 }
+// while the sconces light or the cards are dealt, keep the end game fresh
+setInterval(() => {
+  if (viewingEnd && game && game.status === "active" && ["voting", "revealing", "cards", "cards_done"].includes(game.finale_status)) loadFinale(false);
+}, 1500);
 
 function openEnd() {
   current = null;
@@ -3824,55 +3849,128 @@ function openEnd() {
   loadRooms();
 }
 
+let endPick = null, endReason = "", endMode = null, litSeen = {};
 function renderEnd() {
   const box = $("endgame");
+  const oldR = $("end-reason"); if (oldR) endReason = oldR.value;
+  const hadFocus = !!oldR && document.activeElement === oldR;
   box.innerHTML = "";
   if (!game) return;
   if (game.status === "finished" && summary) return renderFinale(box);
+  const st = game.finale_status;
   const c = el("div", "mcard");
   c.appendChild(el("h3", "", "⚖️ The end game"));
-  if (game.finale_status === "voting") {
-    const n = finale ? finale.alive : Object.values(players).filter(p => p.alive).length;
-    c.appendChild(el("p", "", "Only " + n + " of you remain. Each survivor must decide, in secret: end the game now, or banish one more."));
-    c.appendChild(el("p", "", "If everyone chooses to end it, the game is over, and if a single Traitor is still among you, the Traitors take all the gold. One vote to banish means another round table. Anyone who does not choose in time counts as banish."));
-    const cnt = el("div", "rtcount"); cnt.id = "end-count"; cnt.textContent = endCountText();
-    c.appendChild(cnt);
-    if (me && me.alive && !hostOnly) {
-      const row = el("div", "endchoices");
-      [["end", "End the game"], ["banish", "Banish one more"]].forEach(([v, label]) => {
-        const b = el("button", "endchoice" + (finale && finale.mine === v ? " sel" : ""), label);
-        b.disabled = endSending;
-        b.onclick = () => sendFinaleVote(v);
-        row.appendChild(b);
-      });
-      c.appendChild(row);
-      c.appendChild(el("small", "", finale && finale.mine
-        ? "Your choice is sealed: " + (finale.mine === "end" ? "end the game" : "banish one more") + ". You can change your mind until everyone has chosen. Nobody will ever be told what you chose."
-        : "Nobody will ever be told what you chose."));
-    } else c.appendChild(el("p", "", "The survivors are deciding. You can only watch."));
-    if (finale) c.appendChild(el("small", "", finale.voted + " of " + finale.alive + " have chosen."));
-  } else if (game.finale_status === "banishing") {
-    c.appendChild(el("p", "", "Not everyone chose to end the game. One more must be banished, and then the survivors will decide again."));
-    const b = el("button", "", "Go to the round table");
-    b.onclick = openRT;
-    c.appendChild(b);
-  } else c.appendChild(el("p", "", "The end game begins when only " + 4 + " players remain."));
+  if (!finale || !st) { c.appendChild(el("p", "", "The end game begins when only 4 players remain.")); box.appendChild(c); return; }
+  const fp = finale.players || [];
+  const votes = {}; (finale.votes || []).forEach(v => votes[v.player] = v);
+  const iVote = me && me.alive && !hostOnly && fp.some(p => p.id === me.id);
+
+  if (st === "voting") c.appendChild(el("p", "", "Each survivor has an unlit sconce. Vote to end the game if you believe no Traitor remains, and your flame burns green. If you suspect someone, name them and say why, and your flame burns red."));
+  else if (st === "revealing") c.appendChild(el("p", "", "Every vote is in. The sconces are lighting, one by one…"));
+  else if (st === "banishing") c.appendChild(el("p", "", "Suspicion remains. One more must be banished. If the round table vote is tied, it is a stalemate, and fate deals the cards."));
+  else if (st === "cards" || st === "cards_done") c.appendChild(el("p", "", "Stalemate. One card lies face down for each survivor: all hearts but one dagger. Whoever draws the dagger is assassinated."));
+  if (["voting", "cards"].includes(st)) { const cnt = el("div", "rtcount"); cnt.id = "end-count"; cnt.textContent = endCountText(); c.appendChild(cnt); }
   box.appendChild(c);
+
+  // the sconces, one for each survivor, above their name plaque
+  if (st !== "cards" && st !== "cards_done") {
+    const row = el("div", "sconces");
+    fp.forEach(p => {
+      const v = votes[p.id];
+      const cell = el("div", "sconce" + (v ? (v.choice === "end" ? " green" : " red") : ""));
+      const im = el("img"); im.src = v ? (v.choice === "end" ? "sconce-green.webp" : "sconce-red.webp") : "sconce-unlit.webp"; im.alt = "";
+      const key = finale.round + ":" + p.id;
+      if (v && !litSeen[key]) { litSeen[key] = 1; cell.classList.add("ignite"); try { playSfx("bell", 0, .25); } catch (e) {} }
+      cell.appendChild(im);
+      cell.appendChild(el("div", "nplaque", p.name + (me && p.id === me.id ? " (you)" : "")));
+      if (v && v.choice === "banish") cell.appendChild(el("small", "sreason", v.suspect ? "Suspects " + v.suspect + ": “" + v.reason + "”" : (v.reason || "")));
+      row.appendChild(cell);
+    });
+    box.appendChild(row);
+    if (st === "voting") box.appendChild(el("small", "endnote", finale.voted + " of " + fp.length + " have locked in. Nobody sees a vote until every sconce lights."));
+  }
+
+  if (st === "voting" && iVote) {
+    const v = el("div", "mcard");
+    const mine = finale.mine;
+    if (mine && endMode === null) v.appendChild(el("p", "wsealed", mine.choice === "end" ? "Your vote is locked in: end the game. Your flame will burn green." : "Your vote is locked in: you suspect " + nameOf(mine.suspect) + ". Your flame will burn red."));
+    const rowB = el("div", "endchoices");
+    const be = el("button", "endchoice" + ((endMode || (mine && mine.choice)) === "end" ? " sel" : ""), "🟢 No Traitors remain: end the game");
+    const bs = el("button", "endchoice" + ((endMode || (mine && mine.choice)) === "banish" ? " sel" : ""), "🔴 I suspect someone");
+    be.disabled = bs.disabled = endSending;
+    be.onclick = () => { endMode = null; sendFinaleChoice("end"); };
+    bs.onclick = () => { endMode = "banish"; renderEnd(); };
+    rowB.appendChild(be); rowB.appendChild(bs); v.appendChild(rowB);
+    if (endMode === "banish") {
+      v.appendChild(el("small", "", "Who do you suspect?"));
+      const picks = el("div", "mpicks");
+      fp.filter(p => p.id !== me.id).forEach(p => {
+        const b = el("button", "wpick" + (endPick === p.id ? " sel" : ""), p.name); b.type = "button";
+        b.onclick = () => { endPick = p.id; renderEnd(); };
+        picks.appendChild(b);
+      });
+      v.appendChild(picks);
+      const ta = el("textarea"); ta.id = "end-reason"; ta.placeholder = "Why do you suspect them? Everyone will see this."; ta.maxLength = 200; ta.value = endReason;
+      v.appendChild(ta);
+      const go = el("button", "", endSending ? "Locking in…" : "Lock in my suspicion");
+      go.disabled = endSending;
+      go.onclick = () => sendFinaleChoice("banish");
+      v.appendChild(go);
+      if (hadFocus) setTimeout(() => ta.focus(), 0);
+    }
+    v.appendChild(el("small", "", "You can change your vote until everyone has locked in."));
+    box.appendChild(v);
+  } else if (st === "voting" && !iVote) box.appendChild(el("div", "mcard", "The survivors are deciding. You can only watch."));
+
+  if (st === "banishing") {
+    const b = el("button", "", "Go to the round table"); b.onclick = openRT; box.appendChild(b);
+  }
+
+  // the stalemate: face-down cards
+  if (st === "cards" || st === "cards_done") {
+    const grid = el("div", "cardrow");
+    const iHave = (finale.cards || []).some(k => k.mine);
+    (finale.cards || []).forEach(k => {
+      const cell = el("div", "fcard" + (k.taken ? " taken" : "") + (k.mine ? " mine" : "") + (k.card ? " up " + k.card : ""));
+      const im = el("img");
+      im.src = k.card ? (k.card === "dagger" ? "mem-dagger.webp" : "letter-heart.webp") : "mem-back.webp"; im.alt = "";
+      cell.appendChild(im);
+      cell.appendChild(el("small", "", k.who ? k.who + (k.mine ? " (you)" : "") : "Face down"));
+      if (st === "cards" && !k.taken && iVote && !iHave) cell.onclick = () => pickCard(k.slot);
+      grid.appendChild(cell);
+    });
+    box.appendChild(grid);
+    if (st === "cards") box.appendChild(el("small", "endnote", iVote ? (iHave ? "Your card is drawn. Wait for the others…" : "Tap a card to take it. Once someone takes a card, nobody else can.") : "The survivors are drawing their cards."));
+    else box.appendChild(el("div", "mcard", finale.victim ? finale.victim + " drew the dagger, and has been assassinated." : "The cards are turned."));
+  }
 }
 
 function endCountText() {
   if (!game || !game.finale_ends_at) return "";
   const left = msLeft(game.finale_ends_at);
-  return left > 0 ? fmtCountdown(left) + " left to choose" : "Time is up…";
+  if (left <= 0) return "Time is up…";
+  return fmtCountdown(left) + (game.finale_status === "cards" ? " left to draw" : " left to choose");
 }
 
-async function sendFinaleVote(choice) {
+async function sendFinaleChoice(choice) {
+  if (choice === "banish") {
+    const r = $("end-reason"); if (r) endReason = r.value;
+    if (!endPick) return alert("Choose who you suspect.");
+    if (endReason.trim().length < 3) return alert("Say why you suspect them.");
+  }
   endSending = true; renderEnd();
-  const { error } = await db.rpc("finale_vote", { p_game: game.id, p_choice: choice });
+  const { error } = await db.rpc("finale_choose", { p_game: game.id, p_choice: choice, p_suspect: choice === "banish" ? endPick : null, p_reason: choice === "banish" ? endReason.trim() : null });
   endSending = false;
+  if (error) { alert(error.message); renderEnd(); return; }
+  endMode = null; endPick = null; endReason = "";
+  await loadFinale(false);
+}
+
+async function pickCard(slot) {
+  if (!confirm("Take this card?")) return;
+  const { error } = await db.rpc("finale_pick", { p_game: game.id, p_slot: slot });
   if (error) alert(error.message);
   await loadFinale(false);
-  renderEnd();
 }
 
 /* The Finale: the survivors' roles are revealed one by one, then the winners and the gold */
@@ -4231,7 +4329,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-k";
+const APP_BUILD = "2026-12-05-m";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
