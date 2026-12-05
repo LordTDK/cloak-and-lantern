@@ -1173,7 +1173,7 @@ function lockReason(room) {
   if (phasesOn() && game.phase === "night" && room.kind !== "traitors") return "Night has fallen. Every room is closed until morning.";
   if (phasesOn() && game.phase === "dawn") return hostLed() ? "The castle sleeps. Take a break until the host brings the morning." : "The castle is silent until the morning letters arrive.";
   if ((room.kind === "place" || (room.kind === "hall" && rooms.some(x => x.kind === "place"))) && phasesOn() && me && me.location !== room.id)
-    return ghostShown() ? "Ghosts cannot speak." : "You are not in " + roomLabel(room) + ". Go there on the castle plan to speak.";
+    return ghostShown() ? "Ghosts cannot speak." : (me.location && roomById(me.location) ? "You are in " + roomLabel(roomById(me.location)) + ". Talk there, or walk to " + roomLabel(room) + " on the castle plan." : "You are not in " + roomLabel(room) + ". Walk there on the castle plan to speak.");
   if (!phasesOn()) return "";
   if (game.phase === "dawn") return hostLed() ? "The castle sleeps. Take a break until the host brings the morning." : "The castle is silent until the morning letters arrive.";
   if (game.stage === "evening" && room.kind !== "traitors") return "";
@@ -1198,10 +1198,18 @@ function setTextSize(d) {
 })();
 
 /* When talking is not allowed, switch the conversation off and say why, with a way to where things are happening */
+function roomById(id) { return rooms.find(r => r.id === id); }
+// where a player belongs right now: the room they are standing in, or the Hall
+function homeRoom() {
+  if (me && me.alive && me.location && roomById(me.location) && castle && castle.open) return roomById(me.location);
+  return rooms.find(r => r.kind === "hall");
+}
 function hushAction() {
   if (unreadMorningLetter()) return ["\u2709 Open your letter", openLetters];
   if (rtActive()) return ["\u2696 Go to the Round Table", openRT];
   if (watchOpen()) return [myRole === "traitor" ? "\u{1F5E1} Go to the Traitors\u2019 Room" : "\u{1F319} Keep the night watch", () => { const tr = rooms.find(r => r.kind === "traitors"); if (myRole === "traitor" && tr) openRoom(tr.id); else openWatch(); }];
+  const home = homeRoom();
+  if (home && current !== home.id && me && me.location === home.id && castle && castle.open) return ["\u21A9 Back to " + roomLabel(home), () => openRoom(home.id)];
   if (castle && castle.open && !ghostShown() && !(phasesOn() && ["night", "dawn"].includes(game.phase))) return ["\u{1F3F0} Open the castle plan", openCastle];
   return null;
 }
@@ -1471,8 +1479,9 @@ async function beginChat() {
   chatStarted = true;
   screen("game");
   await loadRooms();
-  const hall = rooms.find(r => r.kind === "hall");
-  if (hall) openRoom(hall.id);
+  try { await loadCastle(); } catch (e) {}
+  const home = homeRoom();
+  if (home) openRoom(home.id);
   updateDealBar();
   loadLetters();
   loadMission();
@@ -1770,7 +1779,7 @@ function subscribe() {
       if (!rooms.find(r => r.id === m.room_id)) await loadRooms();
       const comings = m.is_system && / (entered|left) .+\.$/.test(String(m.body || ""));
       if (m.room_id === current) addMessage(m);
-      else if (!m.is_system) { unread.add(m.room_id); loadRooms(); }     // the host's posts never flag: the call bar says what to do
+      else if (!m.is_system && !(() => { const hr = roomById(m.room_id); return hr && hr.kind === "hall" && hr.place && castle && castle.open && me && me.location !== hr.id; })()) { unread.add(m.room_id); loadRooms(); }     // the host's posts never flag: the call bar says what to do
       const mine = me && m.player_id === me.id;
       if (!mine && !m.is_system && (document.hidden || m.room_id !== current)) {
         if (document.hidden) { missed++; document.title = "(" + missed + ") " + BASE_TITLE; }
@@ -4393,8 +4402,8 @@ async function loadWatch(autoOpen) {
     const tr = rooms.find(r => r.kind === "traitors");
     if (autoOpen && !wasOpen && !viewingLetters) { if (myRole === "traitor" && tr) openRoom(tr.id); else openWatch(); }
   } else if (viewingWatch) {
-    const hall = rooms.find(r => r.kind === "hall");
-    if (hall) openRoom(hall.id);
+    const home = homeRoom();
+    if (home) openRoom(home.id);
   }
   if (viewingWatch) renderWatch();
   loadRooms();
@@ -4625,7 +4634,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-x";
+const APP_BUILD = "2026-12-05-y";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
