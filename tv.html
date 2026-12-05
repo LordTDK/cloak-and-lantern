@@ -147,14 +147,15 @@ async function poll() {
 setInterval(poll, 2500);
 setInterval(tick, 500);
 
-const PHASE = { day: "Open day", roundtable: "The round table", night: "Night", dawn: "Dawn" };
+const STAGE = { morning: "Morning \u00b7 The letters", breakfast: "Breakfast", mission: "The Mission", discussion: "Open Discussions",
+  roundtable: "The Round Table", evening: "Evening", deliberation: "The Traitors Deliberate", night: "Night" };
 function phaseText() {
   const g = st.game;
   if (g.status === "lobby") return "Gathering in the hall";
   if (g.status === "finished") return "The game is over";
   if (g.status === "closed") return "The castle is closed";
   if (g.finale_status) return "Day " + g.day + " · The end game";
-  return "Day " + g.day + " · " + (PHASE[g.phase] || g.phase) + (g.mode === "host" ? " · Host-led" : "");
+  return "Day " + g.day + " · " + (STAGE[g.stage] || g.phase) + (g.mode === "host" ? " · Host-led" : "");
 }
 
 /* What the big panel shows right now, and a signature so it is only rebuilt when something changes */
@@ -166,12 +167,12 @@ function scene() {
   if (g.finale_status === "voting") return { kind: "endvote", key: "endvote" };
   if (r && r.status === "done" && r.day === g.day && g.phase === "roundtable") return { kind: "rtdone", key: "rtdone" + r.id };
   if (g.phase === "night") return { kind: "night", key: "night" };
-  if (g.phase === "dawn") return { kind: "dawn", key: "dawn" };
+  if (g.phase === "dawn") return { kind: "dawn", key: "dawn" + g.mode };
   if (mo && mo.day === g.day && !mo.revealed) return { kind: "letters", key: "letters" + mo.opened };
   const missionToday = m && m.day === g.day;
   if (mo && mo.day === g.day && mo.revealed && !missionToday) return { kind: "murder", key: "murder" + mo.day };
   if (missionToday) return { kind: "mission", key: "mission" + m.status + m.answered + m.solved };
-  return { kind: "day", key: "day" };
+  return { kind: "day", key: "day" + g.stage };
 }
 function pleaIndex(r) {
   if (!r.plea_s || !r.stage_started_at) return 0;
@@ -300,14 +301,15 @@ function drawSpot(sc) {
       break;
     }
     case "night": {
-      add("h2", "", "Night has fallen");
+      add("h2", "", "The Traitors deliberate");
       const c = add("div", "candles"); ["candle-lit.webp", "candle-lit.webp", "candle-lit.webp"].forEach(x => { const i = el("img"); i.src = x; c.appendChild(i); });
-      add("div", "sub", "The castle sleeps, and keeps its candles lit. Somewhere in the dark, the Traitors are choosing.");
+      add("div", "sub", g.mode === "real" ? "Every room is closed. Somewhere in the dark, the Traitors are choosing." : "The Faithful keep the candles burning. Somewhere in the dark, the Traitors are choosing.");
       break;
     }
     case "dawn": {
-      add("h2", "", "Dawn");
-      add("div", "sub", "Silence, until the morning letters arrive.");
+      add("h2", "", "Night");
+      const c = add("div", "candles"); ["candle-unlit.webp", "candle-lit.webp", "candle-unlit.webp"].forEach(x => { const i = el("img"); i.src = x; c.appendChild(i); });
+      add("div", "sub", g.mode === "host" ? "The castle sleeps. Take a break: the morning letters will come when the host is ready." : "The castle sleeps until the morning letters arrive at 9am.");
       break;
     }
     case "letters": {
@@ -363,8 +365,9 @@ function drawSpot(sc) {
       break;
     }
     default: {
-      add("h2", "", "The open day");
-      add("div", "sub", "Talk, plot and choose your friends carefully. Trust no one by candlelight.");
+      const titles = { morning: "Morning", breakfast: "Breakfast", discussion: "Open discussions", evening: "Evening" };
+      add("h2", "", titles[g.stage] || "The open day");
+      add("div", "sub", g.stage === "breakfast" ? "Talk over the night, and decide who you believe." : "Talk, plot and choose your friends carefully. Trust no one by candlelight.");
     }
   }
 }

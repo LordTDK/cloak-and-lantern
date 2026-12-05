@@ -1,0 +1,14 @@
+-- Cloak and Lantern: the eight stages of every day (migrations game_stage_column, stages_core, stages_hooks, stage_message_day1)
+-- games.stage: morning, breakfast, mission, discussion, roundtable, evening, deliberation, night.
+-- Underneath, games.phase keeps its old meaning so the round table, night and end game rules are unchanged:
+--   morning/breakfast/mission/discussion -> 'day'; roundtable/evening -> 'roundtable'; deliberation -> 'night'; night -> 'dawn'.
+-- _stage_enter(game, stage, ends, kind): finishes missions on leaving the mission stage, expires pending offers before the round table,
+--   adds a day after the night, resolves the night on leaving the deliberation, posts the stage message, and then:
+--   morning -> deliver the letters; mission -> start a mission automatically (_start_mission, the host's chosen kind or surprise);
+--   roundtable -> open the round table; deliberation -> open the night (vigil and the Traitors' deadline).
+-- Host-led: advance_stage(game, kind) moves to the next stage when _host_ready allows (mission finished, round table done,
+--   whispers and the Traitors' choice made). stage_status adds stage and next_stage.
+-- Real time (_real_stage_at, Europe/London by default): 09:00 morning, 09:30 breakfast, 10:00 mission, 12:00 discussion,
+--   20:00 round table (held open until it finishes), 21:00 evening, 22:00 deliberation (Traitors choose by 23:00, no candle game),
+--   23:00 night until 09:00. Fast test mode: the same stages in 20-120 seconds each (_fast_secs).
+-- Chat: open in the evening as by day; the night stage is a silent break. tv_state includes the stage.

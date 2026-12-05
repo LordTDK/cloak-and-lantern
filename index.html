@@ -144,11 +144,27 @@
   select { font:inherit; font-size:16px; padding:10px; border-radius:6px; border:1px solid var(--gold); min-height:44px; background:#0b1a12; color:var(--cream); }
   #forecast { display:none; padding:4px 12px; font-size:.78em; color:#cfc6a8; border-bottom:1px solid rgba(217,164,65,.35); background:#0c1d14; }
   #forecast b { color:var(--gold); font-weight:normal; font-variant-numeric:tabular-nums; }
-  #clockline { display:none; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:6px 12px; font-size:.85em; border-bottom:1px solid var(--gold); background:#0f2218; }
-  #clockline.phase-day { border-left:5px solid var(--gold); }
-  #clockline.phase-roundtable { border-left:5px solid #c0392b; }
-  #clockline.phase-night { border-left:5px solid #6f86a8; background:#0a121c; }
-  #clockline.phase-dawn { border-left:5px solid #b9a0cc; background:#15111d; }
+  #clockline { display:none; justify-content:center; padding:8px 10px 6px; background:linear-gradient(#0a1610, #0f2218); border-bottom:1px solid rgba(217,164,65,.5); }
+  /* a brass plaque, engraved with the stage of the day */
+  .plaque { position:relative; min-width:min(92vw, 420px); padding:6px 30px 7px; text-align:center; border-radius:6px;
+    background:linear-gradient(180deg, #f3d48a 0%, #c8962f 38%, #a8771d 62%, #d9ad52 100%);
+    border:2px solid #5c3d10; box-shadow:inset 0 1px 0 rgba(255,245,210,.8), inset 0 -2px 3px rgba(60,35,5,.55), 0 3px 10px rgba(0,0,0,.6);
+    color:#2b1a05; text-shadow:0 1px 0 rgba(255,236,190,.55); }
+  .plaque::before, .plaque::after { content:""; position:absolute; top:50%; width:9px; height:9px; margin-top:-4.5px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #fff2c8, #8a5d14 60%, #4a300a); box-shadow:0 1px 1px rgba(0,0,0,.5); }
+  .plaque::before { left:10px; } .plaque::after { right:10px; }
+  .pl-day { font-size:.68em; letter-spacing:.24em; text-transform:uppercase; opacity:.8; }
+  .pl-stage { font-size:1.18em; letter-spacing:.12em; text-transform:uppercase; font-weight:bold; line-height:1.15; }
+  .pl-sub { font-size:.74em; font-style:italic; opacity:.85; }
+  .pl-pips { display:flex; justify-content:center; gap:5px; margin-top:3px; }
+  .pl-pips i { width:7px; height:7px; border-radius:50%; background:rgba(60,35,5,.25); box-shadow:inset 0 1px 1px rgba(0,0,0,.4); }
+  .pl-pips i.done { background:rgba(60,35,5,.6); }
+  .pl-pips i.now { background:#7a1a10; box-shadow:0 0 5px rgba(255,120,60,.9); }
+  /* night stages: a pewter plaque */
+  #clockline.stage-deliberation .plaque, #clockline.stage-night .plaque { background:linear-gradient(180deg, #d9dde6 0%, #9aa1b0 40%, #7c8493 62%, #b4bac6 100%); border-color:#2e3440; color:#141820; text-shadow:0 1px 0 rgba(255,255,255,.5); }
+  #clockline.stage-deliberation, #clockline.stage-night { background:linear-gradient(#070b14, #0c1220); }
+  #clockline.stage-roundtable .plaque { border-color:#6e1610; }
+  #advbar select { min-height:40px; padding:6px; background:#120f1f; color:var(--cream); border:1px solid #8a80c8; border-radius:8px; }
   .gone { text-decoration:line-through; color:#8d948f !important; }
   #clockbar { display:none; flex-direction:column; gap:8px; padding:10px 12px; border-bottom:1px solid var(--gold); background:var(--panel); font-size:.9em; }
   .m.host { align-self:stretch; max-width:100%; background:rgba(11,26,18,.78); color:var(--cream); border:1px solid var(--gold); }
@@ -484,7 +500,7 @@
     <small id="hc-status"></small>
     <small id="hc-clock"></small>
     <small id="hc-forecast"></small>
-    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><select id="hc-adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option></select><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <small>Join code</small>
     <div id="hc-code" class="bigcode"></div>
   </div>
@@ -557,9 +573,14 @@
       <button id="peoplebtn" class="ghost" onclick="toggleRoster()">People</button>
       <small id="who"></small>
     </div>
-    <div id="clockline"><span id="cl-phase"></span><span id="cl-count"></span></div>
+    <div id="clockline"><div class="plaque" id="plaque">
+      <div class="pl-day" id="cl-day"></div>
+      <div class="pl-stage"><span id="cl-icon"></span> <span id="cl-phase"></span></div>
+      <div class="pl-sub"><span id="cl-sub"></span><span id="cl-count"></span></div>
+      <div class="pl-pips" id="cl-pips"></div>
+    </div></div>
     <div id="forecast"></div>
-    <div id="advbar"><span id="adv-why"></span><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="advbar"><span id="adv-why"></span><select id="adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option></select><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <div id="rtbar"></div>
     <div id="clockbar">
       <span>Ready for the days to begin? Choose how the game moves through the open day, the round table and the night.</span>
@@ -612,6 +633,22 @@ const PHASES = {
   night: { name: "Night", next: "Dawn in" },
   dawn: { name: "Dawn", next: "The letters arrive in" }
 };
+// the eight stages of every day, shown on the plaque at the top of the screen
+const STAGES = {
+  morning:      { name: "Morning", sub: "The letters", icon: "\u2600\uFE0F", next: "Breakfast in" },
+  breakfast:    { name: "Breakfast", sub: "Talk over the night", icon: "\u{1F35E}", next: "The mission in" },
+  mission:      { name: "The Mission", sub: "Earn gold for the pot", icon: "\u2694\uFE0F", next: "Open discussions in" },
+  discussion:   { name: "Open Discussions", sub: "Talk, plot, scheme", icon: "\u{1F4AC}", next: "The round table in" },
+  roundtable:   { name: "The Round Table", sub: "Vote and banish", icon: "\u2696\uFE0F", next: "The evening in" },
+  evening:      { name: "Evening", sub: "Open discussions", icon: "\u{1F56F}\uFE0F", next: "The Traitors deliberate in" },
+  deliberation: { name: "Traitors Deliberate", sub: "Keep the candles lit", icon: "\u{1F5E1}\uFE0F", next: "Night in" },
+  night:        { name: "Night", sub: "The castle sleeps", icon: "\u{1F319}", next: "Morning in" }
+};
+const STAGE_ORDER = ["morning", "breakfast", "mission", "discussion", "roundtable", "evening", "deliberation", "night"];
+function curStage() {
+  if (!game) return "discussion";
+  return game.stage || { day: "discussion", roundtable: "roundtable", night: "deliberation", dawn: "night" }[game.phase] || "discussion";
+}
 const LOGOS = { emblem: "emblem.webp", mark: "emblem.webp", seal: "seal.webp" };
 
 let userId = null, me = null, game = null, rooms = [], players = {}, current = null, channel = null;
@@ -896,7 +933,7 @@ function clockOn() {
 function phasesOn() { return !!game && game.status === "active" && ["real", "fast", "host"].includes(game.clock_mode); }
 function hostLed() { return !!game && game.status === "active" && game.clock_mode === "host"; }
 function rtActive() { return !!rt && rt.status !== "done"; }
-function roomsOpen() { return !rtActive() && (!phasesOn() || game.phase === "day"); }
+function roomsOpen() { return !rtActive() && (!phasesOn() || game.phase === "day" || game.stage === "evening"); }
 
 function unreadMorningLetter() {
   return letters.some(l => !l.read_at && ["survived", "murdered", "recruited"].includes(l.kind));
@@ -915,7 +952,8 @@ function lockReason(room) {
   }
   if (room.kind === "roundtable") return "This chat opens when the round table gathers.";
   if (!phasesOn()) return "";
-  if (game.phase === "dawn") return "The castle is silent until the morning letters arrive.";
+  if (game.phase === "dawn") return hostLed() ? "The castle sleeps. Take a break until the host brings the morning." : "The castle is silent until the morning letters arrive.";
+  if (game.stage === "evening" && room.kind !== "traitors") return "";
   if (room.kind === "traitors") return game.phase === "night" ? "" : "The Traitors\u2019 Room only opens at night.";
   if (game.phase === "night") return "All rooms are closed until morning.";
   if (game.phase === "roundtable" && room.kind !== "hall") return "Private rooms are closed during the round table.";
@@ -941,13 +979,24 @@ function fmtCountdown(ms) {
   return h > 0 ? h + ":" + two(m) + ":" + two(sec) : m + ":" + two(sec);
 }
 
+function drawPlaque(countText) {
+  const line = $("clockline"), st = curStage(), S = STAGES[st];
+  line.className = "phase-" + game.phase + " stage-" + st; line.style.display = "flex";
+  $("cl-day").textContent = game.finale_round > 0 ? "Day " + game.day + " \u00b7 The end game" : "Day " + game.day;
+  $("cl-icon").textContent = S.icon;
+  $("cl-phase").textContent = S.name;
+  $("cl-sub").textContent = S.sub;
+  $("cl-count").textContent = countText ? " \u00b7 " + countText : "";
+  const pips = $("cl-pips");
+  if (pips.childElementCount !== STAGE_ORDER.length) { pips.innerHTML = ""; STAGE_ORDER.forEach(k => { const i = el("i"); i.title = STAGES[k].name; pips.appendChild(i); }); }
+  const at = STAGE_ORDER.indexOf(st);
+  [...pips.children].forEach((i, k) => { i.className = k < at ? "done" : k === at ? "now" : ""; });
+}
 function tickClock() {
   const line = $("clockline");
-  if (hostLed() && (chatStarted || hostOnly)) {
-    const label = "Day " + game.day + " \u00b7 " + PHASES[game.phase].name;
-    line.className = "phase-" + game.phase; line.style.display = "flex";
-    $("cl-phase").textContent = label; $("cl-count").textContent = "Host-led";
-    if (hostOnly) $("hc-clock").textContent = label + " \u00b7 host-led";
+  if (game && game.status === "active" && hostLed() && (chatStarted || hostOnly)) {
+    drawPlaque("Host-led");
+    if (hostOnly) $("hc-clock").textContent = "Day " + game.day + " \u00b7 " + STAGES[curStage()].name + " \u00b7 host-led";
     return;
   }
   const live = clockOn() && (chatStarted || hostOnly);
@@ -957,13 +1006,9 @@ function tickClock() {
     return;
   }
   const rem = new Date(game.phase_ends_at).getTime() - (Date.now() + skew);
-  const label = "Day " + game.day + " \u00b7 " + PHASES[game.phase].name;
-  const count = PHASES[game.phase].next + " " + fmtCountdown(rem);
-  if (hostOnly) { $("hc-clock").textContent = label + " \u00b7 " + count; }
-  line.className = "phase-" + game.phase;
-  line.style.display = "flex";
-  $("cl-phase").textContent = label;
-  $("cl-count").textContent = count;
+  const count = STAGES[curStage()].next + " " + fmtCountdown(rem);
+  if (hostOnly) { $("hc-clock").textContent = "Day " + game.day + " \u00b7 " + STAGES[curStage()].name + " \u00b7 " + count; }
+  drawPlaque(count);
   if (rem <= 0) requestAdvance();
 }
 
@@ -2518,7 +2563,7 @@ function renderMurder() {
   const active = night && night.status !== "delivered";
   if (!active || game.phase !== "night" && night.status === "choosing") {
     box.appendChild(el("b", "", "The victim is chosen here at night"));
-    box.appendChild(el("small", "", "When night falls at 10pm, this room opens and you and your fellow Traitors choose who will not see the morning."));
+    box.appendChild(el("small", "", "When the Traitors deliberate at night, this room opens and you and your fellow Traitors choose who will not see the morning."));
     return;
   }
   const recruit = night.mode === "recruit";
@@ -2526,8 +2571,8 @@ function renderMurder() {
     box.classList.add("decided");
     box.appendChild(el("b", "", "It is decided"));
     box.appendChild(el("span", "", recruit
-      ? (night.victim ? nameOf(night.victim) : "Nobody") + " will be offered the cloak in their 9am letter, and must answer by the round table."
-      : (night.victim ? nameOf(night.victim) : "Nobody") + " will not see the morning. The castle will learn of it when the letters arrive at 9am."));
+      ? (night.victim ? nameOf(night.victim) : "Nobody") + " will be offered the cloak in their morning letter, and must answer by the round table."
+      : (night.victim ? nameOf(night.victim) : "Nobody") + " will not see the morning. The castle will learn of it when the morning letters arrive."));
     return;
   }
   box.classList.remove("decided");
@@ -2735,6 +2780,8 @@ function renderAdvance() {
   const label = stageStatus ? "Advance to " + stageStatus.next + " \u2192" : "Advance";
   const why = stageStatus ? (stageStatus.ready ? "Everything is done. Move the game on when you are ready." : stageStatus.waiting) : "";
   const bar = $("advbar");
+  const pickMission = !!stageStatus && stageStatus.next_stage === "mission";
+  ["adv-kind", "hc-adv-kind"].forEach(id => { const k = $(id); if (k) k.style.display = pickMission ? "block" : "none"; });
   if (bar) {
     bar.style.display = show && chatStarted && !hostOnly ? "flex" : "none";
     $("adv-btn").textContent = label; $("adv-btn").disabled = !(stageStatus && stageStatus.ready); $("adv-why").textContent = why;
@@ -2749,7 +2796,9 @@ async function advanceStage() {
   if (!stageStatus || !stageStatus.ready) return;
   if (!confirm("Move the game on to " + stageStatus.next + "?")) return;
   $("adv-btn").disabled = true; $("hc-adv-btn").disabled = true;
-  const { error } = await db.rpc("advance_stage", { p_game: game.id });
+  const kindSel = hostOnly ? $("hc-adv-kind") : $("adv-kind");
+  const kind = stageStatus.next_stage === "mission" && kindSel ? kindSel.value : null;
+  const { error } = await db.rpc("advance_stage", { p_game: game.id, p_kind: kind });
   if (error) alert(error.message);
   const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
   if (g) onGameUpdate(g);
