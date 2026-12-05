@@ -781,7 +781,7 @@ const $ = id => document.getElementById(id);
 
 // Keep this in sync with the start_game function in the database.
 // Testing value. Change both to 6 before playing real games.
-const MIN_PLAYERS = 2;
+const MIN_PLAYERS = 6;
 const BASE_TITLE = "Cloak and Lantern";
 const PHASES = {
   day: { name: "Open day", next: "Round table opens in" },
@@ -1470,7 +1470,7 @@ function renderLobby() {
   const nb = list.filter(p => p.is_bot).length;
   $("lb-rmbot").style.display = nb ? "" : "none";
   $("lb-bots").textContent = nb ? nb + (nb === 1 ? " bot is" : " bots are") + " filling places. Bots play their part: they talk, vote, whisper and, if dealt the cloak, scheme." : "Short of players? Bots can fill empty places and play their part.";
-  $("lb-hint").textContent = enough ? "" : "Waiting for at least " + MIN_PLAYERS + " players (" + list.length + " so far).";
+  $("lb-hint").textContent = enough ? "" : "You need at least " + MIN_PLAYERS + " players to start (" + list.length + " so far). Add bots to fill the empty places.";
 }
 
 /* One candle per player: dark silhouettes for empty places, lit candles for players who have arrived */
@@ -4506,7 +4506,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-p";
+const APP_BUILD = "2026-12-05-q";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
