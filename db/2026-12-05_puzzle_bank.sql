@@ -1,0 +1,9 @@
+-- Applied as migrations "puzzle_bank", "puzzle_generators", "missions_from_bank" (+ data inserts).
+-- riddles: 101 riddles. puzzle_bank kind 'lists': castle words (158), cipher key clues (36), odd-one-out groups (49) and
+--   pairings (30), missing-vowel categories (8 x 12-30 words), ordered lists for sequences (36) and fixed sequences (36).
+-- Generated fresh per player, each with one answer: _gen_logic (order chains, who-has-what, number properties, bells,
+--   clocks, liars, ages, coins), _gen_series (list windows, fixed sets, number and letter patterns, 4 option tiles),
+--   _gen_oddone, _gen_vowels.
+-- _start_mission: kinds riddles, memory, sequence, anagram, slide, cipher, logic, lock, series, oddone, vowels.
+--   Everyone plays the same kind; each player gets a different puzzle; nothing repeats within a game; "surprise"
+--   prefers a kind not yet played this game. The generator script for the lists is tools/puzzle_gen.py.

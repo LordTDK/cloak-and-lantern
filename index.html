@@ -22,7 +22,7 @@
   .screen.on { display:flex; }
   #landing { flex-direction:column; align-items:center; padding:24px 16px; gap:18px; overflow:auto; }
   .card { background:var(--panel); border:1px solid var(--gold); border-radius:8px; padding:16px; width:100%; max-width:380px; display:flex; flex-direction:column; gap:10px; }
-  input, button { font:inherit; font-size:16px; padding:10px; border-radius:6px; border:1px solid var(--gold); min-height:44px; }
+  input, button { font:inherit; font-size:max(16px, 1em); padding:10px; border-radius:6px; border:1px solid var(--gold); min-height:44px; }
   input { background:#0b1a12; color:var(--cream); }
   button { background:var(--gold); color:var(--ink); cursor:pointer; }
   button:disabled { opacity:.5; cursor:not-allowed; }
@@ -464,6 +464,14 @@
   .lkres { white-space:pre; }
   .lkin + button { display:block; width:100%; }
   .lkin ~ .gstat { display:block; text-align:center; margin-top:6px; }
+  .tilerow { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:8px 0; }
+  .tileopts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+  .tile { display:flex; align-items:center; justify-content:center; text-align:center; min-height:64px; padding:6px; border-radius:10px; font-size:1.05em; font-weight:bold;
+    background:linear-gradient(180deg, #f3e3b8, #d9bf7f); color:#2b1a05; border:2px solid #8a6420; word-break:break-word; }
+  .tile.blank { background:transparent; color:var(--gold); border-style:dashed; font-size:1.6em; }
+  .tile.opt { cursor:pointer; }
+  .tile.opt:disabled { opacity:.75; }
+  .tile.opt.chosen { outline:3px solid var(--gold); box-shadow:0 0 14px rgba(217,164,65,.8); opacity:1; }
   .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:min(100%, 40vh); margin:0 auto; }
   .memcard { aspect-ratio:254/360; min-height:0; padding:0; border:none; background:none; perspective:600px; }
   .mc-inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .35s ease; }
@@ -502,6 +510,31 @@
   .kickable { cursor:pointer; }
   .kickable:hover .cname { text-decoration:line-through; }
   img.fateic { height:1.2em; width:1.2em; vertical-align:middle; margin-left:6px; border-radius:50%; }
+
+  /* bigger text on phones, and a player-chosen size */
+  body { font-size:var(--fs, 16px); -webkit-text-size-adjust:100%; }
+  @media (max-width: 520px) { body { --fs-default:18px; } }
+  .fsrow { display:flex; align-items:center; gap:8px; }
+  .fsrow span { flex:1; }
+  .fsrow button { min-width:56px; }
+  /* notifications: a flashing banner, and a red dot on everything that is waiting */
+  #toast { position:fixed; left:10px; right:10px; top:calc(10px + env(safe-area-inset-top)); z-index:60; display:none; flex-direction:column; gap:2px;
+    padding:12px 16px; border-radius:12px; background:#2a1408; color:var(--cream); border:3px solid #e03b2b; box-shadow:0 8px 30px rgba(0,0,0,.6); cursor:pointer; }
+  #toast.on { display:flex; animation:toastflash 1s ease-in-out infinite; }
+  #toast b { color:#ffd27a; font-size:1.1em; }
+  #toast small { opacity:.7; }
+  @keyframes toastflash { 0%,100% { border-color:#e03b2b; box-shadow:0 0 0 rgba(224,59,43,0); } 50% { border-color:#ffd27a; box-shadow:0 0 24px rgba(224,59,43,.9); } }
+  .room.new::after { content:""; display:inline-block; width:11px; height:11px; margin-left:8px; border-radius:50%; background:#e03b2b; vertical-align:middle;
+    box-shadow:0 0 8px rgba(224,59,43,.9); animation:pulse 1.1s ease-in-out infinite; }
+  #menudot { width:14px !important; height:14px !important; top:2px !important; right:2px !important; background:#e03b2b !important; box-shadow:0 0 10px rgba(224,59,43,.9); }
+  #menu.new { border-color:#e03b2b; }
+  /* when nobody may talk, the conversation is switched off */
+  #silence { display:none; flex:1; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; padding:24px; }
+  #silence .hush-ic { font-size:3em; }
+  #silence p { margin:0; font-size:1.15em; max-width:420px; line-height:1.4; }
+  #main.hush #msgs, #main.hush #send { display:none !important; }
+  #main.hush.chat #silence { display:flex; }
+  .m.sys { align-self:center; background:transparent; color:#bfb38f; font-style:italic; font-size:.85em; padding:2px 8px; }
 </style>
 </head>
 <body>
@@ -583,7 +616,7 @@
     <small id="hc-status"></small>
     <small id="hc-clock"></small>
     <small id="hc-forecast"></small>
-    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><select id="hc-adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option><option value="slide">Mission: Shattered Portrait</option><option value="cipher">Mission: Steward's Cipher</option><option value="logic">Mission: logic puzzle</option><option value="lock">Mission: Strongbox</option></select><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="hc-adv" style="display:none"><small id="hc-adv-why"></small><select id="hc-adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option><option value="slide">Mission: Shattered Portrait</option><option value="cipher">Mission: Steward's Cipher</option><option value="logic">Mission: logic puzzle</option><option value="lock">Mission: Strongbox</option><option value="series">Mission: Unfinished Sequence</option><option value="oddone">Mission: Odd One Out</option><option value="vowels">Mission: Lost Vowels</option></select><button id="hc-adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <small>Join code</small>
     <div id="hc-code" class="bigcode"></div>
   </div>
@@ -604,6 +637,9 @@
       <option value="cipher">The Steward's Cipher (code)</option>
       <option value="logic">The Riddle of the Rooms (logic)</option>
       <option value="lock">The Strongbox (combination lock)</option>
+      <option value="series">The Unfinished Sequence (what comes next)</option>
+      <option value="oddone">The Odd One Out</option>
+      <option value="vowels">The Lost Vowels</option>
     </select>
     <button id="hc-mstart" onclick="startMission()">Start today's mission</button>
     <button id="hc-mend" class="ghost" onclick="endMission()">End the mission now</button>
@@ -632,6 +668,7 @@
   </div>
 </div>
 
+<div id="toast" role="alert"><b id="toast-t"></b><span id="toast-b"></span><small>Tap to open</small></div>
 <div id="psov" onclick="this.classList.remove('on')"><div class="psbox"><img src="letter-ghost.webp" alt=""><h2></h2><p></p><button type="button">Close</button></div></div>
 
 <div id="game" class="screen">
@@ -650,6 +687,7 @@
     <button id="stopbtn" class="ghost" style="display:none" onclick="stopClock()">Stop the clock</button>
     <button class="ghost" onclick="openHowTo()">&#9654; How to play</button>
     <button class="ghost" onclick="openTV()">&#128250; Show on a TV</button>
+    <div class="fsrow"><span>Text size</span><button type="button" class="ghost" onclick="setTextSize(-1)" aria-label="Smaller text">A&minus;</button><button type="button" class="ghost" onclick="setTextSize(1)" aria-label="Larger text">A+</button></div>
     <button class="ghost notifybtn" onclick="toggleNotify()"></button>
     <button class="danger closebtn" style="display:none" onclick="closeGame()">Close game for everyone</button>
     <button class="danger leavebtn" onclick="leaveGame()">Leave game</button>
@@ -670,7 +708,7 @@
     <div id="forecast"></div>
     <div id="psbar"></div>
     <div id="placebar"></div>
-    <div id="advbar"><span id="adv-why"></span><select id="adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option><option value="slide">Mission: Shattered Portrait</option><option value="cipher">Mission: Steward's Cipher</option><option value="logic">Mission: logic puzzle</option><option value="lock">Mission: Strongbox</option></select><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
+    <div id="advbar"><span id="adv-why"></span><select id="adv-kind" aria-label="Mission type" style="display:none"><option value="surprise">Mission: surprise me</option><option value="riddles">Mission: riddles</option><option value="memory">Mission: Treasury Match</option><option value="sequence">Mission: Candle Sequence</option><option value="anagram">Mission: Scrambled Scrolls</option><option value="slide">Mission: Shattered Portrait</option><option value="cipher">Mission: Steward's Cipher</option><option value="logic">Mission: logic puzzle</option><option value="lock">Mission: Strongbox</option><option value="series">Mission: Unfinished Sequence</option><option value="oddone">Mission: Odd One Out</option><option value="vowels">Mission: Lost Vowels</option></select><button id="adv-btn" type="button" onclick="advanceStage()">Advance</button></div>
     <div id="rtbar"></div>
     <div id="clockbar">
       <span>Ready for the days to begin? Choose how the game moves through the open day, the round table and the night.</span>
@@ -695,6 +733,7 @@
     </div>
     <div id="murder"></div>
     <div id="msgs"></div>
+    <div id="silence"></div>
     <div id="letters"></div>
     <div id="mission"></div>
     <div id="watch"></div>
@@ -862,7 +901,29 @@ function ping() {
     o.start(t); o.stop(t + 0.5);
   } catch (e) {}
 }
+let toastTag = null, toastTimer = null;
+function showToast(title, body, tag) {
+  const t = $("toast"); if (!t) return;
+  $("toast-t").textContent = title; $("toast-b").textContent = body || "";
+  toastTag = tag || null;
+  t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 9000);
+  if (navigator.vibrate) { try { navigator.vibrate([0, 120, 80, 120]); } catch (e) {} }
+}
+function toastGo() {
+  $("toast").classList.remove("on");
+  const tag = toastTag;
+  if (!tag || !game) return;
+  if (tag === "rt") return openRT();
+  if (tag === "letters") return openLetters();
+  if (tag === "mission") return openMission();
+  if (tag === "watch" || tag === "night") return openWatch();
+  if (tag === "letter") return openLetters();
+  if (tag === "end") return openEnd();
+  if (rooms.some(r => r.id === tag)) return openRoom(tag);
+}
 function alertUser(title, body, tag) {
+  if (chatStarted && !document.hidden) showToast(title, body, tag);
   if (!notifyOn()) return;
   ping();
   if (!document.hidden) return;
@@ -873,6 +934,8 @@ function alertUser(title, body, tag) {
   } else fallback();
 }
 document.addEventListener("pointerdown", unlockAudio);
+document.addEventListener("DOMContentLoaded", () => { const t = $("toast"); if (t) t.onclick = toastGo; });
+setTimeout(() => { const t = document.getElementById("toast"); if (t) t.onclick = toastGo; }, 0);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { missed = 0; document.title = BASE_TITLE; clearSystemNotifications(); resync(); }
 });
@@ -1043,6 +1106,8 @@ function lockReason(room) {
     return "The round table is silent while the votes are cast and counted.";
   }
   if (room.kind === "roundtable") return "This chat opens when the round table gathers.";
+  if (phasesOn() && game.phase === "night" && room.kind !== "traitors") return "Night has fallen. Every room is closed until morning.";
+  if (phasesOn() && game.phase === "dawn") return hostLed() ? "The castle sleeps. Take a break until the host brings the morning." : "The castle is silent until the morning letters arrive.";
   if ((room.kind === "place" || (room.kind === "hall" && rooms.some(x => x.kind === "place"))) && phasesOn() && me && me.location !== room.id)
     return ghostShown() ? "Ghosts cannot speak." : "You are not in " + roomLabel(room) + ". Go there on the castle plan to speak.";
   if (!phasesOn()) return "";
@@ -1054,6 +1119,28 @@ function lockReason(room) {
   return "";
 }
 
+function setTextSize(d) {
+  const steps = [15, 16, 18, 20, 22, 24];
+  let cur = parseInt(getComputedStyle(document.body).fontSize, 10) || 16;
+  let i = steps.findIndex(x => x >= cur); if (i < 0) i = steps.length - 1;
+  i = Math.max(0, Math.min(steps.length - 1, i + d));
+  document.body.style.setProperty("--fs", steps[i] + "px");
+  try { localStorage.setItem("cl-fs", steps[i]); } catch (e) {}
+}
+(function () {
+  let v = null; try { v = localStorage.getItem("cl-fs"); } catch (e) {}
+  if (v) document.body.style.setProperty("--fs", v + "px");
+  else if (window.matchMedia && matchMedia("(max-width: 520px)").matches) document.body.style.setProperty("--fs", "18px");
+})();
+
+/* When talking is not allowed, switch the conversation off and say why, with a way to where things are happening */
+function hushAction() {
+  if (unreadMorningLetter()) return ["\u2709 Open your letter", openLetters];
+  if (rtActive()) return ["\u2696 Go to the Round Table", openRT];
+  if (watchOpen()) return [myRole === "traitor" ? "\u{1F5E1} Go to the Traitors\u2019 Room" : "\u{1F319} Keep the night watch", () => { const tr = rooms.find(r => r.kind === "traitors"); if (myRole === "traitor" && tr) openRoom(tr.id); else openWatch(); }];
+  if (castle && castle.open && !ghostShown() && !(phasesOn() && ["night", "dawn"].includes(game.phase))) return ["\u{1F3F0} Open the castle plan", openCastle];
+  return null;
+}
 function applyLock() {
   const why = lockReason(currentRoom());
   $("text").disabled = !!why;
@@ -1061,6 +1148,20 @@ function applyLock() {
   const rtChat = !!currentRoom() && currentRoom().kind === "roundtable" && rtTalking();
   $("text").placeholder = why || (rtChat ? "Speak to the round table…" : "Say something...");
   $("send").classList.toggle("rtsend", rtChat && !why);
+  // switch the conversation off when nobody may speak here (except a ghost, who may still read)
+  const main = $("main");
+  const chatPane = $("msgs").style.display !== "none" || main.classList.contains("hush");
+  const room = currentRoom();
+  const hush = !!why && !!room && !(ghostShown() && /Ghosts cannot speak/.test(why)) && !(room.kind === "roundtable" && rtActive());
+  main.classList.toggle("hush", hush && !viewingLetters && !viewingMission && !viewingRT && !viewingWatch && !viewingEnd && !viewingCastle);
+  main.classList.toggle("chat", !viewingLetters && !viewingMission && !viewingRT && !viewingWatch && !viewingEnd && !viewingCastle);
+  if (hush) {
+    const box = $("silence"); box.innerHTML = "";
+    box.appendChild(el("div", "hush-ic", unreadMorningLetter() ? "\u2709\uFE0F" : (phasesOn() && game.phase === "night") ? "\u{1F319}" : "\u{1F92B}"));
+    box.appendChild(el("p", "", why));
+    const act = hushAction();
+    if (act) { const b = el("button", "", act[0]); b.onclick = act[1]; box.appendChild(b); }
+  }
   const closedRooms = !roomsOpen();
   $("newroombtn").disabled = closedRooms;
   $("newroombtn").title = closedRooms ? "New rooms can only be made during the open day." : "";
@@ -1550,6 +1651,10 @@ function addMessage(m) {
   if (seen.has(m.id)) return;
   seen.add(m.id);
   const d = document.createElement("div");
+  if (m.is_system && / (entered|left) .+\.$/.test(String(m.body || ""))) {      // comings and goings: a quiet line in the room
+    d.className = "m sys"; d.textContent = (m.body || "").replace(/ \(bot\)/g, "");
+    const bx = $("msgs"); bx.appendChild(d); bx.scrollTop = bx.scrollHeight; return;
+  }
   d.className = "m" + (m.is_system ? " host" : (m.player_id === me.id ? " mine" : ""));
   const n = document.createElement("b");
   n.textContent = m.is_system ? "THE HOST" : (players[m.player_id] ? players[m.player_id].display_name : "Unknown");
@@ -1577,15 +1682,17 @@ function subscribe() {
       const m = p.new;
       if (m.player_id && !players[m.player_id]) await loadPlayers();
       if (!rooms.find(r => r.id === m.room_id)) await loadRooms();
+      const comings = m.is_system && / (entered|left) .+\.$/.test(String(m.body || ""));
       if (m.room_id === current) addMessage(m);
-      else { unread.add(m.room_id); loadRooms(); }
+      else if (!comings) { unread.add(m.room_id); loadRooms(); }
       const mine = me && m.player_id === me.id;
-      if (!mine && (document.hidden || m.room_id !== current)) {
+      if (!mine && !comings && (document.hidden || m.room_id !== current)) {
         if (document.hidden) { missed++; document.title = "(" + missed + ") " + BASE_TITLE; }
         const r = rooms.find(x => x.id === m.room_id);
         const roomName = r ? roomLabel(r) : "a room";
         const who = m.is_system ? "The Host" : (players[m.player_id] ? players[m.player_id].display_name : "Someone");
-        alertUser(who + " in " + roomName, String(m.body).slice(0, 120), m.room_id);
+        const quietHall = r && r.kind === "hall" && !m.is_system && !document.hidden;   // the Hall is busy: its chatter gets a red dot, not a banner
+        if (!quietHall) alertUser(who + " in " + roomName, String(m.body).slice(0, 120), m.room_id);
       }
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "games" }, p => {
@@ -3104,7 +3211,10 @@ const MISSION_KINDS = [
   ["slide", "The Shattered Portrait (slide puzzle)"],
   ["cipher", "The Steward's Cipher (code)"],
   ["logic", "The Riddle of the Rooms (logic)"],
-  ["lock", "The Strongbox (combination lock)"]
+  ["lock", "The Strongbox (combination lock)"],
+  ["series", "The Unfinished Sequence (what comes next)"],
+  ["oddone", "The Odd One Out"],
+  ["vowels", "The Lost Vowels"]
 ];
 const TREASURES = ["mem-candle.webp", "mem-coins.webp", "mem-key.webp", "mem-hourglass.webp", "mem-padlock.webp",
   "mem-crown.webp", "mem-potion.webp", "mem-dagger.webp", "mem-book.webp"];
@@ -3118,7 +3228,10 @@ const MISSION_BLURB = {
   logic: g => "Every player has a puzzle to reason out. A correct answer adds " + g + " gold to the pot. You only get one attempt, so check your thinking.",
   lock: g => "Crack a four-digit lock in seven attempts. After each try the lock tells you how many digits are right and in the right place, and how many are right but in the wrong place. Open it and " + g + " gold goes into the pot."
 };
-const TASK_TITLE = { riddles: "Your riddle", memory: "Your treasury", sequence: "Your candles", anagram: "Your scroll",
+MISSION_BLURB.series = g => "Three tiles in a row, and a space for the fourth. Choose the tile that comes next. A right choice adds " + g + " gold to the pot. One choice only.";
+MISSION_BLURB.oddone = g => "Four tiles: three belong together, one does not. Choose the odd one out. A right choice adds " + g + " gold to the pot. One choice only.";
+MISSION_BLURB.vowels = g => "A word has had its vowels stolen, and its spaces moved. Put it back together. A right answer adds " + g + " gold to the pot. One attempt.";
+const TASK_TITLE = { series: "Your sequence", oddone: "Your tiles", vowels: "Your word", riddles: "Your riddle", memory: "Your treasury", sequence: "Your candles", anagram: "Your scroll",
   slide: "Your portrait", cipher: "Your cipher", logic: "Your puzzle", lock: "Your strongbox" };
 let mg = null, mgNode = null, mgSending = false;
 let shieldInfo = null, shieldAlerted = null, shieldSending = false;
@@ -3220,7 +3333,32 @@ function renderMission() {
           t.appendChild(verdictEl());
         } else t.appendChild(el("p", "", "The mission ended before you played."));
       } else {
-        if (kind === "anagram" && myTask.payload) {
+        if ((kind === "series" || kind === "oddone") && myTask.payload) {
+          if (kind === "series") {
+            const row = el("div", "tilerow");
+            (myTask.payload.items || []).forEach(x => row.appendChild(el("div", "tile shown", x)));
+            row.appendChild(el("div", "tile blank", open ? "?" : (myTask.answer || "?")));
+            t.appendChild(row);
+            t.appendChild(el("small", "", open && !why ? "Which tile comes next?" : ""));
+          } else t.appendChild(el("small", "", open && !why ? "Which one does not belong?" : ""));
+          const opts = el("div", "tileopts");
+          (myTask.payload.options || []).forEach(x => {
+            const b = el("button", "tile opt" + (myTask.answer === x ? " chosen" : ""), x);
+            b.type = "button"; b.disabled = !open || !!why || answering;
+            b.onclick = () => chooseTile(x);
+            opts.appendChild(b);
+          });
+          t.appendChild(opts);
+          if (why) t.appendChild(el("p", "", why));
+          if (!open && myTask.answered_at) t.appendChild(verdictEl());
+          else if (!open) t.appendChild(el("p", "", "The mission ended before you chose."));
+          box.appendChild(t);
+          return renderMissionHost(box, host, keepKind);
+        }
+        if (kind === "vowels" && myTask.payload) {
+          t.appendChild(el("small", "", myTask.payload.category + " · " + myTask.payload.length + " letters"));
+          t.appendChild(el("div", "scroll", myTask.payload.letters));
+        } else if (kind === "anagram" && myTask.payload) {
           t.appendChild(el("div", "scroll", myTask.payload.scrambled));
           t.appendChild(el("small", "", myTask.payload.length + " letters"));
         } else if (kind === "cipher" && myTask.payload) {
@@ -3231,7 +3369,7 @@ function renderMission() {
         } else t.appendChild(el("div", "riddle", myTask.prompt));
         if (open) {
           const inp = el("input");
-          inp.id = "m-answer"; inp.placeholder = why || (kind === "anagram" ? "The castle word" : kind === "cipher" ? "The hidden word" : "Your answer"); inp.maxLength = 100; inp.autocomplete = "off";
+          inp.id = "m-answer"; inp.placeholder = why || (kind === "anagram" ? "The castle word" : kind === "cipher" ? "The hidden word" : kind === "vowels" ? "The whole word" : "Your answer"); inp.maxLength = 100; inp.autocomplete = "off";
           inp.disabled = !!why;
           if (keep !== null) inp.value = keep;
           inp.onkeydown = e => { if (e.key === "Enter") submitAnswer(); };
@@ -3251,6 +3389,9 @@ function renderMission() {
     }
   }
 
+  renderMissionHost(box, host, keepKind);
+}
+function renderMissionHost(box, host, keepKind) {
   if (host) {
     const h = el("div", "mcard");
     h.appendChild(el("h3", "", "Host controls"));
@@ -3548,6 +3689,14 @@ function buildSequence(task) {
   return node;
 }
 
+async function chooseTile(x) {
+  if (!confirm("Choose \"" + x + "\"? You only get one choice.")) return;
+  answering = true; renderMission();
+  const { error } = await db.rpc("answer_mission", { p_mission: mission.id, p_answer: x });
+  answering = false;
+  if (error) { alert(error.message); renderMission(); return; }
+  await loadMission();
+}
 async function submitAnswer() {
   const inp = $("m-answer");
   const ans = inp ? inp.value.trim() : "";
@@ -3764,7 +3913,7 @@ function followLocation() {
 function placeBar() {
   const bar = $("placebar"); if (!bar) return;
   const r = currentRoom();
-  if (!r || !r.place || !castle || !curPane || curPane() !== "chat") { bar.style.display = "none"; return; }
+  if (!r || !r.place || !castle || !castle.open || !curPane || curPane() !== "chat") { bar.style.display = "none"; return; }
   const here = me && me.location === r.id;
   bar.style.display = "flex"; bar.innerHTML = "";
   bar.appendChild(el("span", "", here ? "\u{1F4CD} You are here" : "\u{1F4CD} You have left this room"));
@@ -4329,7 +4478,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-m";
+const APP_BUILD = "2026-12-05-n";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
