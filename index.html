@@ -475,9 +475,11 @@
     #side.open { transform:none; }
     #scrim.on { display:block; }
   }
+  #updbar { display:none; position:fixed; left:0; right:0; top:0; z-index:9999; background:#d9a441; color:#1a1208; text-align:center; padding:10px 12px; font-weight:bold; cursor:pointer; }
 </style>
 </head>
 <body>
+<div id="updbar" onclick="location.reload()">A new version of the castle is ready. Tap here to refresh.</div>
 
 <audio id="theme" src="theme.mp3" loop preload="auto"></audio>
 <div id="landing" class="screen on">
@@ -3514,6 +3516,7 @@ function renderCastle() {
   const box = $("castle");
   box.innerHTML = "";
   if (!castle || !castle.places || !castle.places.length) { box.appendChild(el("div", "mcard", "The castle's doors are not yet open.")); return; }
+  const myLoc = me ? (me.location || null) : castle.me;
   const L = castleLayout(), byPlace = {};
   castle.places.forEach(p => byPlace[p.place] = p);
   const ink = "#3b2a17", NS = "http://www.w3.org/2000/svg";
@@ -3535,7 +3538,7 @@ function renderCastle() {
   // rooms
   Object.entries(L.cells).forEach(([slug, c]) => {
     const p = byPlace[slug]; if (!p) return;
-    const here = castle.me === p.id, sel = castleSel === slug;
+    const here = myLoc === p.id, sel = castleSel === slug;
     mk("rect", { x: c.x, y: c.y, width: c.w, height: c.h, fill: here ? "url(#hatch)" : sel ? "rgba(185,134,43,.16)" : "transparent" });
     const nm = p.name.replace(/^The /, "").toUpperCase();
     const big = slug === "hall";
@@ -3586,17 +3589,17 @@ function renderCastle() {
 
   // the room you have tapped
   const info = el("div", "mcard roominfo");
-  const slug = castleSel || (castle.me ? (castle.places.find(p => p.id === castle.me) || {}).place : null);
+  const slug = castleSel || (myLoc ? (castle.places.find(p => p.id === myLoc) || {}).place : null);
   const p = slug ? byPlace[slug] : null;
   if (!p) {
-    info.appendChild(el("p", "", castle.me ? "" : "You are wandering the corridors."));
+    info.appendChild(el("p", "", myLoc ? "" : "You are wandering the corridors."));
     info.appendChild(el("small", "", "Tap a room on the plan to see who is there, and to go in."));
   } else {
     info.appendChild(el("h3", "", p.name));
     info.appendChild(el("small", "", PLACE_INFO[p.place] || ""));
     const who = (p.people || []).map(q => q.name + (me && q.id === me.id ? " (you)" : ""));
     info.appendChild(el("p", "", who.length ? who.join(", ") : "Nobody is here."));
-    const here = castle.me === p.id;
+    const here = myLoc === p.id;
     const row = el("div", "roombtns");
     if (here) {
       const t = el("button", "", "Talk here"); t.onclick = () => openRoom(p.id); row.appendChild(t);
@@ -4128,6 +4131,22 @@ async function makeRoom() {
 }
 
 start();
+
+/* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
+const APP_BUILD = "2026-12-05-c";
+async function checkUpdate() {
+  try {
+    const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    if (!v || v === APP_BUILD) return;
+    const bar = $("updbar"); if (!bar || bar.style.display === "block") return;
+    bar.style.display = "block";
+  } catch (e) {}
+}
+setInterval(checkUpdate, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate, 3000);
 </script>
 <!-- Test tools: host only, switched off on the server before beta -->
 <button id="testfab" type="button" onclick="toggleTestPanel()" aria-label="Test tools" title="Test tools">&#x1F9EA;</button>
