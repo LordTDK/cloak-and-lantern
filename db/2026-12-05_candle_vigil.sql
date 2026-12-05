@@ -1,0 +1,11 @@
+-- Cloak and Lantern: the candle vigil and the Traitors' deadline (host-led and fast games only).
+-- night_vigil_tables: nights.decide_by, nights.vigil_result ('kept' | 'failed'); night_vigil(night, player, lit, burnt_out, last_seen).
+-- night_vigil_functions:
+--   _night_open: decide_by = now() + 180s (host) / 80s (fast); none on the real clock.
+--   _night_timeout: at decide_by, if the Traitors have not agreed, a random living Faithful is murdered (recruitment carries over).
+--     Run by _tick_all_roundtables every 5 seconds.
+--   vigil_report(p_game, p_lit): each phone reports how many of its 3 candles are alight (once out, stays out).
+--   trigger after_night_decided: when the choice is made, the candles are 'kept' if any living Faithful reported a candle
+--     alight in the last 12 seconds, otherwise 'failed'.
+--   _after_night_delivered: 'failed' halves the gold, with a Hall message; 'kept' says the gold is safe. (Plus the whispers summary.)
+--   my_night_watch: adds night, vigil_running, vigil_ends, stakes, burnt_out.

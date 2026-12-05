@@ -370,9 +370,13 @@
   .taleline small { display:block; opacity:.8; }
   .taleline .gone { text-decoration:line-through; opacity:.7; }
   .vigil { display:flex; justify-content:space-around; gap:6px; padding:8px 0; }
-  .vigil button { background:transparent; border:none; padding:0; width:52px; height:92px; min-height:0; }
+  .vigil button { background:transparent; border:none; padding:0; width:78px; height:140px; min-height:0; }
   .vigil img { width:100%; height:100%; object-fit:contain; transition:filter .2s, opacity .2s; }
   .vigil button.out img { filter:grayscale(1) brightness(.55); }
+  .vigil img { transform-origin:50% 100%; transition:transform .2s linear; }
+  .vigil button.tendable img { filter:drop-shadow(0 0 8px rgba(255,170,60,.6)); }
+  .vigil button.low img { filter:drop-shadow(0 0 12px rgba(255,90,40,.95)) brightness(.85); animation:hgpulse .8s steps(2) infinite; }
+  .vigilcard { border-color:#d9a441 !important; }
   .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:min(100%, 40vh); margin:0 auto; }
   .memcard { aspect-ratio:254/360; min-height:0; padding:0; border:none; background:none; perspective:600px; }
   .mc-inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .35s ease; }
@@ -2537,9 +2541,22 @@ function renderMurder() {
     });
   box.appendChild(picks);
   const chosen = new Set(murderVotes.filter(v => traitors.includes(v.traitor)).map(v => v.traitor)).size;
-  box.appendChild(el("small", "", chosen + " of " + traitors.length + " Traitors have chosen. Every Traitor must pick the same name; if you cannot agree by 7am, fate will choose from your picks." +
+  if (night.decide_by) {
+    const cd = el("div", "rtcount"); cd.id = "murder-count";
+    cd.textContent = murderCountText();
+    box.appendChild(cd);
+  }
+  box.appendChild(el("small", "", chosen + " of " + traitors.length + " Traitors have chosen. Every Traitor must pick the same name; " +
+    (night.decide_by ? "if you have not all agreed in time, fate will murder a Faithful at random." : "if you cannot agree by 7am, fate will choose from your picks.") +
     (recruit ? " There is no murder tonight. If they refuse, they remain Faithful." : "")));
 }
+
+function murderCountText() {
+  if (!night || !night.decide_by) return "";
+  const left = msLeft(night.decide_by);
+  return left > 0 ? fmtCountdown(left) + " left to choose" : "Time is up\u2026";
+}
+setInterval(() => { const e = document.getElementById("murder-count"); if (e) e.textContent = murderCountText(); }, 1000);
 
 async function peekTraitors() {
   const { data, error } = await db.rpc("test_peek_traitors", { p_game: game.id });
@@ -3280,6 +3297,13 @@ function renderWatch() {
     box.appendChild(c);
     return;
   }
+  if (watch.stakes) {
+    const v = el("div", "mcard vigilcard");
+    v.appendChild(el("h3", "", "\u{1F56F}\uFE0F Keep the candles lit"));
+    v.appendChild(el("small", "", "While the Traitors choose, the Faithful must keep at least one candle burning between them. If every candle goes out, half of the gold is lost."));
+    v.appendChild(vigilNode());
+    box.appendChild(v);
+  }
   const c = el("div", "mcard");
   c.appendChild(el("h3", "", "\u{1F319} The night watch"));
   if (!watch.whispered || watchEditing) {
@@ -3311,13 +3335,6 @@ function renderWatch() {
   }
   box.appendChild(c);
 
-  if (watch.whispered && !watchEditing) {
-    const v = el("div", "mcard");
-    v.appendChild(el("h3", "", "Keep the candles lit"));
-    v.appendChild(el("small", "", "Until morning, tap any candle that gutters out. Everyone in the castle is doing the same, so keep your head down."));
-    v.appendChild(vigilNode());
-    box.appendChild(v);
-  }
 
   if (myRole === "traitor") {
     const tr = rooms.find(r => r.kind === "traitors");
@@ -3326,7 +3343,7 @@ function renderWatch() {
       const b = el("button", "", "\u{1F5E1} Go to the Traitors’ Room");
       b.onclick = () => openRoom(tr.id);
       t.appendChild(b);
-      t.appendChild(el("small", "", "Only you can see this. Send your whisper as well, so you look like everyone else."));
+      t.appendChild(el("small", "", "Only you can see this. Send your whisper and tend your candles as well, so you look like everyone else. (Only the Faithful\u2019s candles count.)"));
       box.appendChild(t);
     }
   }
@@ -3346,40 +3363,92 @@ async function sendWhisper() {
   loadStageStatus();
 }
 
-/* A small endless game so everyone's thumbs stay busy at night */
+/* ---------- The candle vigil (host-led nights) ----------
+   Every living player tends three candles while the Traitors deliberate. They burn down, faster as the
+   night goes on; tapping a low candle relights it to full. A candle that burns out is gone for the night.
+   If no Faithful has a candle alight when the Traitors choose, half the gold is lost in the morning. */
 let vigil = null;
+const VIGIL_N = 3;
+function vigilFor(nightId) {
+  if (vigil && vigil.night === nightId) return vigil;
+  if (vigil) clearInterval(vigil.timer);
+  const v = { night: nightId, levels: [1, .82, .64], out: [false, false, false], speed: [1, 1.12, .9],
+    started: Date.now(), last: Date.now(), lastReport: 0, running: true, node: null, btns: [], stat: null, clock: null };
+  if (watch && watch.burnt_out) { v.out = [true, true, true]; v.levels = [0, 0, 0]; }
+  v.timer = setInterval(() => vigilTick(v), 200);
+  vigil = v;
+  return v;
+}
+function vigilLit(v) { return v.out.filter(o => !o).length; }
+function vigilTick(v) {
+  const now = Date.now(), dt = (now - v.last) / 1000; v.last = now;
+  if (v.running) {
+    const ends = watch && watch.vigil_ends ? new Date(watch.vigil_ends).getTime() : v.started + 180000;
+    const total = Math.max(60000, ends - v.started);
+    const prog = clamp01((now - v.started) / total);
+    const life = 22 - 13 * prog;                     // seconds from full to out: 22s at first, 9s by the end
+    const before = vigilLit(v);
+    for (let i = 0; i < VIGIL_N; i++) {
+      if (v.out[i]) continue;
+      v.levels[i] -= dt / life * v.speed[i];
+      if (v.levels[i] <= 0) { v.levels[i] = 0; v.out[i] = true; }
+    }
+    if (vigilLit(v) !== before || now - v.lastReport > 3000) vigilReport(v);
+  }
+  vigilDraw(v);
+}
+function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+async function vigilReport(v) {
+  v.lastReport = Date.now();
+  if (!game) return;
+  const { data } = await db.rpc("vigil_report", { p_game: game.id, p_lit: vigilLit(v) });
+  if (data && data.running === false && v.running) { v.running = false; vigilDraw(v); }
+}
+function vigilTap(v, i) {
+  if (!v.running || v.out[i]) return;
+  if (v.levels[i] > .6) return;                        // only a low candle can be tended
+  v.levels[i] = 1;
+  vigilDraw(v);
+}
+function vigilDraw(v) {
+  if (!v.node) return;
+  v.btns.forEach((b, i) => {
+    const lvl = v.levels[i], img = b.firstChild;
+    b.classList.toggle("out", v.out[i]);
+    b.classList.toggle("low", !v.out[i] && lvl <= .35 && v.running);
+    b.classList.toggle("tendable", !v.out[i] && lvl <= .6 && v.running);
+    img.src = v.out[i] ? "candle-unlit.webp" : "candle-lit.webp";
+    img.style.transform = "scaleY(" + (v.out[i] ? .45 : .45 + .55 * lvl).toFixed(3) + ")";
+  });
+  const lit = vigilLit(v);
+  if (!v.running) v.stat.textContent = lit ? "The Traitors have chosen. Your candles burned until the end." : "The Traitors have chosen.";
+  else if (!lit) v.stat.textContent = "All your candles have gone out. You are done for tonight; the others must keep theirs alight.";
+  else v.stat.textContent = lit + " of " + VIGIL_N + " candles burning. Tap a candle when it burns low.";
+  if (v.clock) {
+    const ends = watch && watch.vigil_ends ? new Date(watch.vigil_ends).getTime() : null;
+    const left = ends ? ends - serverNow() : 0;
+    v.clock.textContent = !v.running ? "" : left > 0 ? "The Traitors must choose within " + fmtCountdown(left) : "The Traitors’ time is up…";
+  }
+}
 function vigilNode() {
-  if (vigil) { vigil.update(); return vigil.node; }
+  const v = vigilFor(watch.night);
+  if (v.node) { vigilDraw(v); return v.node; }
   const node = el("div");
+  v.clock = el("div", "rtcount");
   const row = el("div", "vigil");
-  const stat = el("small", "gstat");
-  let kept = 0;
-  const btns = [0, 1, 2, 3, 4].map(() => {
+  v.btns = [0, 1, 2].map(i => {
     const b = el("button");
     b.type = "button";
-    b.setAttribute("aria-label", "Candle");
-    const img = el("img"); img.src = "candle-lit.webp"; img.alt = ""; b.appendChild(img);
-    b.onclick = () => {
-      if (!b.classList.contains("out")) return;
-      b.classList.remove("out"); b.firstChild.src = "candle-lit.webp"; kept++; update();
-    };
+    b.setAttribute("aria-label", "Candle " + (i + 1));
+    const img = el("img"); img.alt = ""; b.appendChild(img);
+    b.addEventListener("pointerdown", e => { e.preventDefault(); vigilTap(v, i); });
     row.appendChild(b);
     return b;
   });
-  function update() {
-    const out = btns.filter(b => b.classList.contains("out")).length;
-    stat.textContent = "Candles relit: " + kept + (out ? " · " + out + " gone out" : "");
-  }
-  setInterval(() => {
-    if (!viewingWatch) return;
-    const lit = btns.filter(b => !b.classList.contains("out"));
-    if (!lit.length) return;
-    const b = lit[Math.floor(Math.random() * lit.length)];
-    b.classList.add("out"); b.firstChild.src = "candle-unlit.webp"; update();
-  }, 1300);
-  update();
-  node.appendChild(row); node.appendChild(stat);
-  vigil = { node, update };
+  v.stat = el("small", "gstat");
+  node.appendChild(v.clock); node.appendChild(row); node.appendChild(v.stat);
+  v.node = node;
+  vigilDraw(v);
   return node;
 }
 
