@@ -1,0 +1,4 @@
+-- Applied as migration "hall_is_a_room_like_any_other".
+-- msg_visible: once the castle has rooms, the Hall works like any room (you read what was said while you were there);
+--   the host reads everything. The messages select policy is now (is_system or msg_visible(...)), so the castle's
+--   announcements reach everyone.
