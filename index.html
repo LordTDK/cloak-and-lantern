@@ -394,6 +394,11 @@
   .vigil button.tendable img { filter:drop-shadow(0 0 8px rgba(255,170,60,.6)); }
   .vigil button.low img { filter:drop-shadow(0 0 12px rgba(255,90,40,.95)) brightness(.85); animation:hgpulse .8s steps(2) infinite; }
   .vigilcard { border-color:#d9a441 !important; }
+  .vigil.ring { position:relative; display:block; width:min(86vw, 340px); aspect-ratio:1/1; margin:6px auto;
+    background:radial-gradient(circle, rgba(255,170,60,.12), rgba(0,0,0,0) 62%); }
+  .vigil.ring button { position:absolute; width:16%; height:24%; transform:translate(-50%, -62%); }
+  .ringmid { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); font-size:2.6em; color:#f0c869; text-shadow:0 0 18px rgba(255,170,60,.7); }
+  .ringmid.dim { color:#555; text-shadow:none; }
   .memgrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:min(100%, 40vh); margin:0 auto; }
   .memcard { aspect-ratio:254/360; min-height:0; padding:0; border:none; background:none; perspective:600px; }
   .mc-inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .35s ease; }
@@ -3448,13 +3453,16 @@ async function sendWhisper() {
    night goes on; tapping a low candle relights it to full. A candle that burns out is gone for the night.
    If no Faithful has a candle alight when the Traitors choose, half the gold is lost in the morning. */
 let vigil = null;
-const VIGIL_N = 3;
+const VIGIL_N = 12;
 function vigilFor(nightId) {
   if (vigil && vigil.night === nightId) return vigil;
   if (vigil) clearInterval(vigil.timer);
-  const v = { night: nightId, levels: [1, .82, .64], out: [false, false, false], speed: [1, 1.12, .9],
+  const v = { night: nightId,
+    levels: Array.from({ length: VIGIL_N }, (_, i) => 1 - ((i * 5) % VIGIL_N) / VIGIL_N * .45),        // staggered heights
+    out: Array(VIGIL_N).fill(false),
+    speed: Array.from({ length: VIGIL_N }, (_, i) => .8 + ((i * 7) % VIGIL_N) / VIGIL_N * .45),       // each burns at its own pace
     started: Date.now(), last: Date.now(), lastReport: 0, running: true, node: null, btns: [], stat: null, clock: null };
-  if (watch && watch.burnt_out) { v.out = [true, true, true]; v.levels = [0, 0, 0]; }
+  if (watch && watch.burnt_out) { v.out = Array(VIGIL_N).fill(true); v.levels = Array(VIGIL_N).fill(0); }
   v.timer = setInterval(() => vigilTick(v), 200);
   vigil = v;
   return v;
@@ -3503,7 +3511,8 @@ function vigilDraw(v) {
   const lit = vigilLit(v);
   if (!v.running) v.stat.textContent = lit ? "The Traitors have chosen. Your candles burned until the end." : "The Traitors have chosen.";
   else if (!lit) v.stat.textContent = "All your candles have gone out. You are done for tonight; the others must keep theirs alight.";
-  else v.stat.textContent = lit + " of " + VIGIL_N + " candles burning. Tap a candle when it burns low.";
+  else v.stat.textContent = "Tap a candle when it burns low. Once a candle goes out, it is gone.";
+  if (v.mid) { v.mid.textContent = lit; v.mid.classList.toggle("dim", !lit); }
   if (v.clock) {
     const ends = watch && watch.vigil_ends ? new Date(watch.vigil_ends).getTime() : null;
     const left = ends ? ends - serverNow() : 0;
@@ -3515,11 +3524,16 @@ function vigilNode() {
   if (v.node) { vigilDraw(v); return v.node; }
   const node = el("div");
   v.clock = el("div", "rtcount");
-  const row = el("div", "vigil");
-  v.btns = [0, 1, 2].map(i => {
+  const row = el("div", "vigil ring");
+  v.mid = el("div", "ringmid");
+  row.appendChild(v.mid);
+  v.btns = Array.from({ length: VIGIL_N }, (_, i) => {
     const b = el("button");
     b.type = "button";
     b.setAttribute("aria-label", "Candle " + (i + 1));
+    const a = (i / VIGIL_N) * 2 * Math.PI - Math.PI / 2;               // a ring, starting at the top
+    b.style.left = (50 + 40 * Math.cos(a)) + "%";
+    b.style.top = (50 + 40 * Math.sin(a)) + "%";
     const img = el("img"); img.alt = ""; b.appendChild(img);
     b.addEventListener("pointerdown", e => { e.preventDefault(); vigilTap(v, i); });
     row.appendChild(b);
