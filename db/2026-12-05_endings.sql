@@ -1,4 +1,4 @@
 -- heartbeat(game): phones report in every 30 s (players.seen_at, games.host_seen_at).
--- _host_failover (every minute): a host unseen for 15 minutes is replaced by a random player seen in the last 3 minutes.
+-- _host_failover (every minute): a host unseen for 30 minutes is replaced by a random player seen in the last 3 minutes.
 -- leave_game: a host leaving the lobby hands it to a random player.
 -- _rt_to_final / _rt_tick: with five or fewer alive at a banishment, banished_role = 'Hidden' and no role is announced.
