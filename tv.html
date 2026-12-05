@@ -250,8 +250,9 @@ function drawPlaque() {
   else if (g.status === "finished") { stage = "The Finale"; sub = "The masks come off"; top += " \u00b7 Day " + g.day; }
   else if (g.status === "closed") { stage = "Game Over"; sub = "The castle is closed"; }
   else {
-    const S = g.stage === "morning" && g.day <= 1 ? { name: "Arrival", sub: "Meet in the Hall", icon: "\u{1F3F0}" } : (STAGES[g.stage] || STAGES.discussion);
-    top += " \u00b7 Day " + g.day + (g.finale_round > 0 ? " \u00b7 The end game" : "");
+    const S = g.finale_round > 0 ? { name: "End game", sub: { voting: "The sconces wait", revealing: "The sconces light", banishing: "One more banishment", cards: "Stalemate: the cards", cards_done: "The cards are turned" }[g.finale_status] || "The last few", icon: "\u2696\uFE0F" }
+      : g.stage === "morning" && g.day <= 1 ? { name: "Arrival", sub: "Meet in the Hall", icon: "\u{1F3F0}" } : (STAGES[g.stage] || STAGES.discussion);
+    top += " \u00b7 Day " + g.day;
     stage = S.icon + " " + S.name;
     sub = S.sub + (g.mode === "host" ? " \u00b7 Host-led" : g.phase_ends_at ? "" : "");
     at = ORDER.indexOf(g.stage);
@@ -737,7 +738,7 @@ function tvCredits(f) {
   roll.addEventListener("animationend", () => setTimeout(() => { ov.classList.remove("on"); try { a.pause(); } catch (e) {} }, 3000), { once: true });
 }
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-t";
+const APP_BUILD = "2026-12-05-u";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}
