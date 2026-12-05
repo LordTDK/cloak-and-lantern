@@ -550,6 +550,12 @@
   .helpbox ol li { margin-bottom:6px; }
   .helpbox .hacts { display:flex; flex-direction:column; gap:8px; }
   .helpbox .htip { opacity:.85; font-size:.92em; margin:10px 0 0; }
+  #callbar { display:none; align-items:center; gap:10px; padding:10px 12px; background:#2a1408; border-bottom:3px solid #e03b2b; }
+  #callbar.on { display:flex; animation:callflash 1.2s ease-in-out infinite; }
+  #callbar span { flex:1; font-weight:bold; color:#ffd27a; line-height:1.25; }
+  #callbar button { flex:none; background:var(--gold); color:#1a1208; font-weight:bold; border:none; padding:10px 14px; min-height:48px; }
+  @keyframes callflash { 0%,100% { border-bottom-color:#e03b2b; background:#2a1408; } 50% { border-bottom-color:#ffd27a; background:#3d1d0a; } }
+  @media (prefers-reduced-motion: reduce) { #callbar.on { animation:none; } }
 </style>
 </head>
 <body>
@@ -687,7 +693,6 @@
   <button class="ghost helpx" onclick="closeHelp()" aria-label="Close">&times;</button>
   <div id="help-body"></div>
 </div></div>
-<div id="toast" role="alert"><b id="toast-t"></b><span id="toast-b"></span><small>Tap to open</small></div>
 <div id="psov" onclick="this.classList.remove('on')"><div class="psbox"><img src="letter-ghost.webp" alt=""><h2></h2><p></p><button type="button">Close</button></div></div>
 
 <div id="game" class="screen">
@@ -720,6 +725,7 @@
       <button id="peoplebtn" class="ghost" onclick="toggleRoster()">People</button>
       <small id="who"></small>
     </div>
+    <div id="callbar" role="alert"><span id="call-t"></span><button type="button" id="call-go"></button></div>
     <div id="clockline"><div class="plaque" id="plaque">
       <div class="pl-stage"><span class="pl-day" id="cl-day"></span> <span id="cl-icon"></span> <span id="cl-phase"></span></div>
       <div class="pl-sub"><span id="cl-sub"></span><span id="cl-count"></span></div>
@@ -921,26 +927,29 @@ function ping() {
     o.start(t); o.stop(t + 0.5);
   } catch (e) {}
 }
-let toastTag = null, toastTimer = null;
+let toastTag = null;
+// where each call takes you, and what its button says. Only calls to action, never news: the screens themselves reveal what happened.
+const CALLS = { rt: "Go to the Round Table ▸", letter: "Open my letter ▸", letters: "Open my letter ▸", mission: "Go to the Mission ▸",
+  night: "Go to the Night watch ▸", watch: "Go to the Night watch ▸", end: "Go to the End game ▸", shield: "Decide about the shield ▸", start: "Got it ▸" };
 function showToast(title, body, tag) {
-  const t = $("toast"); if (!t) return;
-  $("toast-t").textContent = title; $("toast-b").textContent = body || "";
-  toastTag = tag || null;
-  t.classList.add("on");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 9000);
+  if (!CALLS[tag]) return;                         // chat and news never get a bar: just a red dot
+  if (paneFor(tag) && curPane && curPane() === paneFor(tag)) return;   // already there
+  $("call-t").textContent = title;
+  const go = $("call-go"); go.textContent = CALLS[tag]; go.onclick = toastGo;
+  toastTag = tag;
+  $("callbar").classList.add("on");
   if (navigator.vibrate) { try { navigator.vibrate([0, 120, 80, 120]); } catch (e) {} }
 }
+function paneFor(tag) { return { rt: "rt", letter: "letters", letters: "letters", mission: "mission", night: "watch", watch: "watch", end: "endgame", shield: "mission" }[tag] || null; }
+function clearCall(pane) { if (toastTag && (!pane || paneFor(toastTag) === pane)) { $("callbar").classList.remove("on"); toastTag = null; } }
 function toastGo() {
-  $("toast").classList.remove("on");
-  const tag = toastTag;
+  const tag = toastTag; clearCall();
   if (!tag || !game) return;
   if (tag === "rt") return openRT();
-  if (tag === "letters") return openLetters();
-  if (tag === "mission") return openMission();
-  if (tag === "watch" || tag === "night") return openWatch();
-  if (tag === "letter") return openLetters();
+  if (tag === "letter" || tag === "letters") return openLetters();
+  if (tag === "mission" || tag === "shield") return openMission();
+  if (tag === "watch" || tag === "night") { const tr = rooms.find(r => r.kind === "traitors"); return myRole === "traitor" && tr && watch && watch.stakes ? openRoom(tr.id) : openWatch(); }
   if (tag === "end") return openEnd();
-  if (rooms.some(r => r.id === tag)) return openRoom(tag);
 }
 function alertUser(title, body, tag) {
   if (chatStarted && !document.hidden) showToast(title, body, tag);
@@ -954,8 +963,7 @@ function alertUser(title, body, tag) {
   } else fallback();
 }
 document.addEventListener("pointerdown", unlockAudio);
-document.addEventListener("DOMContentLoaded", () => { const t = $("toast"); if (t) t.onclick = toastGo; });
-setTimeout(() => { const t = document.getElementById("toast"); if (t) t.onclick = toastGo; }, 0);
+
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { missed = 0; document.title = BASE_TITLE; clearSystemNotifications(); resync(); }
 });
@@ -1516,7 +1524,7 @@ function onGameUpdate(g) {
   const phaseChanged = !!game && (game.phase !== g.phase || game.clock_mode !== g.clock_mode);
   if (phaseChanged && g.phase === "night" && me && me.alive && !hostOnly && chatStarted) {
     // Everyone gets the same alert and the same screen, so nobody can tell who the Traitors are
-    alertUser("Night has fallen", "Keep the night watch: whisper who you suspect.", "night");
+    alertUser("Night has fallen", "Keep the night watch.", "night");
   }
   if (phaseChanged && !hostOnly && chatStarted) setTimeout(() => loadWatch(true), 700);
   if (!hostOnly && chatStarted && JSON.stringify(g.event || null) !== JSON.stringify((game && game.event) || null)) setTimeout(checkEvent, 300);
@@ -1525,8 +1533,8 @@ function onGameUpdate(g) {
   const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
   if (finaleChanged && chatStarted && !hostOnly) {
     if (g.status === "finished" && game.status !== "finished") alertUser("The game is over", "Open the Finale to see who was who.", "start");
-    else if (g.finale_status === "voting" && game.finale_status !== "voting" && me && me.alive) alertUser("The end game", "Light your sconce: end the game, or name a suspect.", "rt");
-    else if (g.finale_status === "cards" && game.finale_status !== "cards" && me && me.alive) alertUser("Stalemate", "Draw a card. One of them is a dagger.", "rt");
+    else if (g.finale_status === "voting" && game.finale_status !== "voting" && me && me.alive) alertUser("The end game: light your sconce", "Go to the End game.", "end");
+    else if (g.finale_status === "cards" && game.finale_status !== "cards" && me && me.alive) alertUser("Stalemate: draw a card", "Go to the End game.", "end");
     setTimeout(() => loadFinale(true), 600);
     setTimeout(loadStageStatus, 900);
   }
@@ -1712,7 +1720,7 @@ function subscribe() {
         const roomName = r ? roomLabel(r) : "a room";
         const who = m.is_system ? "The Host" : (players[m.player_id] ? players[m.player_id].display_name : "Someone");
         const quietHall = r && r.kind === "hall" && !m.is_system && !document.hidden;   // the Hall is busy: its chatter gets a red dot, not a banner
-        if (!quietHall) alertUser(who + " in " + roomName, String(m.body).slice(0, 120), m.room_id);
+        if (!m.is_system) alertUser("New message in " + roomName, "Open Cloak and Lantern to read it.", m.room_id);
       }
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "games" }, p => {
@@ -1725,13 +1733,13 @@ function subscribe() {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "letters" }, async () => {
       await loadLetters();
       if (document.hidden) { missed++; document.title = "(" + missed + ") " + BASE_TITLE; }
-      alertUser("A letter has arrived", "Open Cloak and Lantern to read it.", "letter");
+      alertUser("A sealed letter has arrived for you", "Open Cloak and Lantern to read it.", "letter");
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "room_members" }, () => loadRooms())
     .on("postgres_changes", { event: "*", schema: "public", table: "missions" }, p => {
       if (!game || (p.new && p.new.game_id && p.new.game_id !== game.id)) return;
       loadMission();
-      if (p.eventType === "INSERT" && !hostOnly) alertUser("A mission has begun", "A riddle is waiting for you in the Mission tab.", "mission");
+      if (p.eventType === "INSERT" && !hostOnly) alertUser("Today's mission has begun", "Your puzzle is waiting in the Mission tab.", "mission");
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "mission_tasks" }, () => loadMission())
     .on("postgres_changes", { event: "*", schema: "public", table: "roundtables" }, p => {
@@ -1873,6 +1881,7 @@ function showPane(name) {
   viewingWatch = w;
   viewingEnd = en;
   viewingCastle = ca;
+  clearCall(name);
   $("msgs").style.display = (l || mi || r || w || en || ca) ? "none" : "flex";
   $("send").style.display = (l || mi || r || w || en || ca || ghostShown()) ? "none" : "flex";
   $("endgame").style.display = en ? "flex" : "none";
@@ -2268,10 +2277,9 @@ function onRTChange(row, kind) {
     alertUser("Time to vote", "You have one minute to lock in your vote.", "rt");
   } else if (before && before.status !== row.status) {
     if (row.status === "revealing") alertUser("The votes are being revealed", "Watch them at the Round Table.", "rt");
-    else if (row.status === "pleas" && (row.tied || []).includes(me.id)) alertUser("The vote is tied", "You must plead your case in the Hall.", "rt");
+    else if (row.status === "pleas" && (row.tied || []).includes(me.id)) alertUser("The vote is tied, and you must plead", "Go to the Round Table.", "rt");
     else if (row.status === "voting" && row.round === 2 && !(row.tied || []).includes(me.id)) alertUser("The revote has begun", "Choose between the tied players.", "rt");
-    else if (row.status === "statement" && row.banished === me.id) alertUser("You have been banished", "Give your final words at the Round Table.", "rt");
-    else if (row.status === "final") alertUser(nameOf(row.banished) + " speaks their final words", "Watch at the Round Table.", "rt");
+    else if (row.status === "statement" && row.banished === me.id) alertUser("Your final words are needed at the Round Table", "Go to the Round Table.", "rt");
   }
 }
 
@@ -3262,7 +3270,7 @@ async function loadShield() {
   shieldInfo = data || null;
   if (shieldInfo && shieldInfo.choose && !was && shieldAlerted !== game.day) {
     shieldAlerted = game.day;
-    alertUser("You won the shield!", "Keep it, or give it to another player.", "start");
+    alertUser("You won the shield: keep it or give it away", "Go to the Mission tab.", "shield");
     if (!viewingLetters) openMission();
   }
   if (viewingMission) renderMission();
@@ -4498,7 +4506,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-o";
+const APP_BUILD = "2026-12-05-p";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
