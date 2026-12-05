@@ -1844,6 +1844,7 @@ let breaking = false;
 async function openLetter(id, envEl) {
   if (breaking) return;
   breaking = true;
+  sfxAwake = false; wakeSfx();                     // the tap that breaks the seal also readies the spin and the bell
   const animate = envEl && !reducedMotion();
   let anim = Promise.resolve();
   if (animate) {
@@ -1916,10 +1917,29 @@ function sfx(name) {
 function playSfx(name, from, volume) {
   try {
     const a = sfx(name);
-    a.pause(); a.currentTime = Math.max(0, from || 0); a.volume = volume == null ? .8 : volume;
+    a.pause(); a.muted = false; a.currentTime = Math.max(0, from || 0); a.volume = volume == null ? .8 : volume;
     const pr = a.play(); if (pr && pr.catch) pr.catch(() => {});
   } catch (e) {}
 }
+// phones only let a sound play later if it was started once during a tap, so wake every sound on a tap
+const SFX_NAMES = ["coin-spin", "bell", "scream"];
+let sfxAwake = false;
+function wakeSfx() {
+  if (sfxAwake) return;
+  sfxAwake = true;
+  SFX_NAMES.forEach(n => {
+    try {
+      const a = sfx(n);
+      if (!a.paused) return;
+      a.muted = true;
+      const pr = a.play();
+      const done = () => { try { if (a.muted) { a.pause(); a.currentTime = 0; a.muted = false; } } catch (e) {} };
+      if (pr && pr.then) pr.then(done, () => { a.muted = false; sfxAwake = false; }); else done();
+    } catch (e) {}
+  });
+}
+document.addEventListener("pointerdown", wakeSfx, { capture: true });
+document.addEventListener("touchend", wakeSfx, { capture: true });
 function stopSfx(name) { try { if (SFX[name]) SFX[name].pause(); } catch (e) {} }
 // every reveal ends with one great bell
 function playLanding() { stopSfx("coin-spin"); playSfx("bell", 0, .9); }
@@ -4134,7 +4154,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-f";
+const APP_BUILD = "2026-12-05-g";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
