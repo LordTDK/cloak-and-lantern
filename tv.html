@@ -109,6 +109,10 @@
   #shov img { height:34vh; filter:drop-shadow(0 0 4vh rgba(240,213,138,.6)); }
   #shov h2 { color:var(--gold); font-size:7.5vh; margin:2vh 4vw 1vh; line-height:1.1; }
   #shov p { font-size:3.6vh; margin:0 8vw; }
+  .spot.planspot { padding:1.5vh 1vw; gap:1vh; }
+  .planwrap { width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1vh; min-height:0; }
+  .tvplan { flex:1; min-height:0; max-width:100%; border-radius:1vh; box-shadow:0 0 3vh rgba(0,0,0,.6); }
+  .corridor { font-size:2.6vh; font-style:italic; }
   @keyframes psshake { 25% { transform:translateX(-1.5vh) rotate(-3deg); } 75% { transform:translateX(1.5vh) rotate(3deg); } }
 </style>
 </head>
@@ -233,6 +237,7 @@ function scene() {
   if (r && r.status === "done" && r.day === g.day && g.phase === "roundtable") {
     if (!rtDoneSeen[r.id]) rtDoneSeen[r.id] = Date.now();
     if (Date.now() - rtDoneSeen[r.id] < 10000 && g.stage === "roundtable") return { kind: "rtdone", key: "rtdone" + r.id };
+    if (st.castle && st.castle.open) return { kind: "plan", key: "plan" + JSON.stringify(st.castle.places.map(p => p.people)) };
     return { kind: "lastchat", key: "lastchat" + r.id };
   }
   if (g.phase === "night") return { kind: "night", key: "night" };
@@ -240,7 +245,10 @@ function scene() {
   if (mo && mo.day === g.day && !mo.revealed) return { kind: "letters", key: "letters" + mo.opened };
   const missionToday = m && m.day === g.day;
   if (mo && mo.day === g.day && mo.revealed && !missionToday) return { kind: "murder", key: "murder" + mo.day };
-  if (missionToday) return { kind: "mission", key: "mission" + m.status + m.answered + m.solved };
+  const cs = st.castle, planKey = cs ? "plan" + g.stage + JSON.stringify(cs.places.map(p => p.people)) : "";
+  const planStage = cs && cs.open && ["breakfast", "discussion", "evening"].includes(g.stage);
+  if (missionToday && !(planStage || (g.stage === "mission" && m.status === "done" && cs && cs.open))) return { kind: "mission", key: "mission" + m.status + m.answered + m.solved };
+  if (cs && cs.open && g.stage !== "morning") return { kind: "plan", key: planKey };
   return { kind: "day", key: "day" + g.stage };
 }
 function pleaIndex(r) {
@@ -302,10 +310,88 @@ function coinEl(front, back, spinKey) {
   return box;
 }
 
+
+/* ---------- The castle plan: the same layout as the phones, with everyone's names in their rooms ---------- */
+function seeded(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+}
+function castleLayout() {
+  const rnd = seeded(st.game.id);
+  const X0 = 50, Y0 = 150, W = 900, H = 700;
+  const cw = [rnd() + .8, rnd() * .5 + 1.1, rnd() + .8], rh = [rnd() + .8, rnd() + .8, rnd() * .4 + 1.1];   // the Hall's row and column are a little grander
+  const sx = W / cw.reduce((a, b) => a + b), sy = H / rh.reduce((a, b) => a + b);
+  const xs = [X0], ys = [Y0];
+  cw.forEach(w => xs.push(xs[xs.length - 1] + w * sx)); rh.forEach(h => ys.push(ys[ys.length - 1] + h * sy));
+  const others = ["dining", "lounge", "library", "chapel", "gallery", "kitchens", "study", "conservatory"];
+  for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
+  const cells = {}; let k = 0;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const slug = (r === 2 && c === 1) ? "hall" : others[k++];
+    cells[slug] = { r, c, x: xs[c], y: ys[r], w: xs[c + 1] - xs[c], h: ys[r + 1] - ys[r] };
+  }
+  // doorways: each room opens onto its neighbours, at a spot chosen per game
+  const doors = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (c < 2) doors.push({ v: true, x: xs[c + 1], y: ys[r] + (ys[r + 1] - ys[r]) * (.3 + rnd() * .4) });
+    if (r < 2) doors.push({ v: false, y: ys[r + 1], x: xs[c] + (xs[c + 1] - xs[c]) * (.3 + rnd() * .4) });
+  }
+  return { cells, doors, X0, Y0, W, H, xs, ys };
+}
+
+function drawPlan() {
+  const cs = st.castle, L = castleLayout(), byPlace = {};
+  cs.places.forEach(p => byPlace[p.place] = p);
+  const ink = "#3b2a17", NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "30 20 940 900"); svg.setAttribute("class", "tvplan");
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); (parent || svg).appendChild(e); return e; };
+  const defs = mk("defs", {});
+  const grid = mk("pattern", { id: "tvgrid", width: 25, height: 25, patternUnits: "userSpaceOnUse" }, defs);
+  mk("path", { d: "M25 0H0V25", fill: "none", stroke: "#c9b48a", "stroke-width": .6 }, grid);
+  mk("rect", { x: 30, y: 20, width: 940, height: 900, fill: "#efe3c4" });
+  mk("rect", { x: 30, y: 20, width: 940, height: 900, fill: "url(#tvgrid)" });
+  const T = (x, y, str, size, extra) => { const e = mk("text", Object.assign({ x, y, fill: ink, "font-size": size, "text-anchor": "middle", "font-family": "Georgia, serif" }, extra || {})); e.textContent = str; return e; };
+  T(500, 80, "THE CASTLE  ·  WHO IS WHERE", 40, { "letter-spacing": 6 });
+  Object.entries(L.cells).forEach(([slug, c]) => {
+    const p = byPlace[slug]; if (!p) return;
+    const ppl = p.people || [];
+    if (ppl.length) mk("rect", { x: c.x, y: c.y, width: c.w, height: c.h, fill: "rgba(200,150,47,.18)" });
+    const nm = p.name.replace(/^The /, "").toUpperCase();
+    T(c.x + c.w / 2, c.y + 40, nm, Math.min(30, (c.w - 36) / (nm.length * .74)), { "letter-spacing": 2, "font-weight": "bold" });
+    const lh = 34, room = Math.max(1, Math.floor((c.h - 66) / lh));
+    const cols = ppl.length > room ? 2 : 1;
+    ppl.slice(0, room * cols).forEach((n, i) => {
+      const col = cols === 2 ? i % 2 : 0, row = cols === 2 ? Math.floor(i / 2) : i;
+      const cx = c.x + (cols === 2 ? (col ? c.w * .74 : c.w * .26) : c.w / 2), cy = c.y + 78 + row * lh;
+      const w = Math.min(cols === 2 ? c.w * .46 : c.w - 24, 16 + n.length * 14);
+      mk("rect", { x: cx - w / 2, y: cy - 24, width: w, height: 30, rx: 15, fill: "#f7efd9", stroke: ink, "stroke-width": 2 });
+      T(cx, cy - 2, n.length > 12 && cols === 2 ? n.slice(0, 11) + "…" : n, 22);
+    });
+    if (ppl.length > room * cols) T(c.x + c.w / 2, c.y + c.h - 12, "+" + (ppl.length - room * cols) + " more", 20);
+  });
+  [1, 2].forEach(i => { mk("line", { x1: L.xs[i], y1: L.Y0, x2: L.xs[i], y2: L.Y0 + L.H, stroke: ink, "stroke-width": 7 }); mk("line", { x1: L.X0, y1: L.ys[i], x2: L.X0 + L.W, y2: L.ys[i], stroke: ink, "stroke-width": 7 }); });
+  mk("rect", { x: L.X0, y: L.Y0, width: L.W, height: L.H, fill: "none", stroke: ink, "stroke-width": 14 });
+  L.doors.forEach(d => {
+    if (d.v) mk("line", { x1: d.x, y1: d.y - 22, x2: d.x, y2: d.y + 22, stroke: "#efe3c4", "stroke-width": 10 });
+    else mk("line", { x1: d.x - 22, y1: d.y, x2: d.x + 22, y2: d.y, stroke: "#efe3c4", "stroke-width": 10 });
+  });
+  const hc = L.cells.hall, ex = hc.x + hc.w / 2, ey = L.Y0 + L.H;
+  mk("line", { x1: ex - 44, y1: ey, x2: ex + 44, y2: ey, stroke: "#efe3c4", "stroke-width": 16 });
+  T(ex, ey + 44, "MAIN ENTRANCE", 22, { "letter-spacing": 5 });
+  const wrap = el("div", "planwrap"); wrap.appendChild(svg);
+  const out = st.players.filter(p => p.shown_alive && !cs.places.some(q => q.people.includes(p.name.replace(" (bot)", "")))).map(p => p.name.replace(" (bot)", ""));
+  if (out.length) wrap.appendChild(el("div", "corridor", "In the corridors: " + out.join(", ")));
+  return wrap;
+}
+
 function drawSpot(sc) {
   const s = $("spot"); s.innerHTML = "";
   const g = st.game, r = st.rt;
   const add = (tag, cls, text) => s.appendChild(el(tag, cls, text));
+  if (sc.kind === "plan") { s.classList.add("planspot"); s.appendChild(drawPlan()); return; }
+  s.classList.remove("planspot");
   switch (sc.kind) {
     case "closed": {
       add("h2", "", "Game over");
@@ -537,7 +623,7 @@ wake();
 poll();
 
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-c";
+const APP_BUILD = "2026-12-05-d";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}
