@@ -1,0 +1,7 @@
+-- Applied as Supabase migration "castle_moves_ghosts_bots_tv_shield".
+-- * _place_move(player, room): one mover; ghosts move silently (no entered/left lines) and never appear on the plan.
+-- * enter_place / leave_place allow ghosts; room_visits still limit what they can read to while they were there.
+-- * _move_all clears ghosts' locations; _stage_enter now also sends everyone back to the Hall at mission and discussion.
+-- * castle_state: at dawn the night's murdered stay drawn in the Hall until every letter is opened.
+-- * test_bots_auto: bots wander between rooms in daytime stages and speak in the room they stand in (test_bots_chat too).
+-- * tv_state: shield icon and 'shield_news' appear once the holder opens their shield letter (bots at once).

@@ -102,6 +102,13 @@
   #psov img { height:30vh; border-radius:50%; animation:psshake .5s ease 3; }
   #psov h2 { color:#ff6b5a; font-size:8vh; margin:3vh 4vw 1vh; line-height:1.1; }
   #psov p { font-size:3.6vh; }
+  #shov { position:fixed; inset:0; z-index:19; display:none; align-items:center; justify-content:center; text-align:center;
+    background:radial-gradient(circle, rgba(40,60,90,.94), rgba(0,0,0,.97)); }
+  #shov.on { display:flex; animation:shin 1.2s ease; }
+  @keyframes shin { 0% { opacity:0; transform:scale(1.08); } }
+  #shov img { height:34vh; filter:drop-shadow(0 0 4vh rgba(240,213,138,.6)); }
+  #shov h2 { color:var(--gold); font-size:7.5vh; margin:2vh 4vw 1vh; line-height:1.1; }
+  #shov p { font-size:3.6vh; margin:0 8vw; }
   @keyframes psshake { 25% { transform:translateX(-1.5vh) rotate(-3deg); } 75% { transform:translateX(1.5vh) rotate(3deg); } }
 </style>
 </head>
@@ -133,6 +140,7 @@
   <div class="url">Enter the game code from the host's phone</div>
 </div>
 <button class="fsbtn" onclick="goFull()">Full screen</button>
+<div id="shov"><div><img src="shield.webp" alt=""><h2 id="shname"></h2><p id="shline"></p></div></div>
 <div id="psov"><div><img src="letter-ghost.webp" alt=""><h2 id="psname"></h2><p>One of you said the Traitors&rsquo; secret word, and paid for it.</p></div></div>
 
 <script>
@@ -250,6 +258,7 @@ function draw() {
   }
   drawPlaque();
   plainSight(g);
+  shieldNews(st.shield_news);
   if (lastGold !== null && g.gold !== lastGold) { const p = $("pot"); p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
   lastGold = g.gold;
   $("gold").textContent = g.gold.toLocaleString();
@@ -470,6 +479,19 @@ function tally(votes) {
   return box;
 }
 
+// once the shield's holder opens their letter, the TV announces it for 12 seconds, then the icon stays by their name
+let shSeen = null;
+function shieldNews(sn) {
+  if (!sn || shSeen === sn.id) return;
+  if (shSeen === null && serverNow() - new Date(sn.at).getTime() > 60000) { shSeen = sn.id; return; }
+  shSeen = sn.id;
+  $("shname").textContent = sn.holder + " holds the shield";
+  $("shline").textContent = (sn.kept ? sn.winner + " won it on the mission and kept it." : sn.winner + " won it on the mission and gave it to " + sn.holder + ".")
+    + " Tonight, " + sn.holder + " cannot be murdered.";
+  $("shov").classList.add("on");
+  play("bell", .6);
+  setTimeout(() => $("shov").classList.remove("on"), 12000);
+}
 // "X has been murdered in plain sight!" fills the screen for 15 seconds, with a scream
 let evSeen = null;
 function plainSight(g) {

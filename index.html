@@ -998,6 +998,7 @@ function unreadMorningLetter() {
 }
 function lockReason(room) {
   if (!room) return "";
+  if (phasesOn() && ghostShown()) return "Ghosts cannot speak. You listen unseen.";
   if (phasesOn() && unreadMorningLetter()) return "Open your morning letter before you speak.";
   if (rtActive()) {
     if (room.kind !== "roundtable") return "Every other room is closed while the round table sits.";
@@ -3600,9 +3601,10 @@ function renderCastle() {
     if (here) {
       const t = el("button", "", "Talk here"); t.onclick = () => openRoom(p.id); row.appendChild(t);
       const lv = el("button", "ghost", "Leave the room"); lv.onclick = leavePlace; row.appendChild(lv);
-    } else if (me && me.alive && castle.open) {
-      const go = el("button", "", "Go in"); go.onclick = () => enterPlace(p.id); row.appendChild(go);
-    } else info.appendChild(el("small", "", ghostShown() ? "Ghosts may watch, but not walk the halls." : "The castle's rooms are closed right now."));
+    } else if (me && castle.open && (me.alive || ghostShown())) {
+      const go = el("button", "", ghostShown() ? "Drift in unseen" : "Go in"); go.onclick = () => enterPlace(p.id); row.appendChild(go);
+      if (ghostShown()) info.appendChild(el("small", "", "Nobody is told when a ghost comes or goes. You hear what is said from the moment you arrive."));
+    } else info.appendChild(el("small", "", "The castle's rooms are closed right now."));
     info.appendChild(row);
   }
   box.appendChild(info);
@@ -3893,7 +3895,8 @@ async function loadWatch(autoOpen) {
   watch = data || { open: false };
   if (!watch.whispered) watchEditing = false;
   if (watchOpen()) {
-    if (autoOpen && !wasOpen && !viewingLetters) openWatch();
+    const tr = rooms.find(r => r.kind === "traitors");
+    if (autoOpen && !wasOpen && !viewingLetters) { if (myRole === "traitor" && tr) openRoom(tr.id); else openWatch(); }
   } else if (viewingWatch) {
     const hall = rooms.find(r => r.kind === "hall");
     if (hall) openRoom(hall.id);
@@ -3922,7 +3925,7 @@ function renderWatch() {
     box.appendChild(c);
     return;
   }
-  if (watch.stakes) {
+  if (watch.stakes && myRole !== "traitor") {
     const v = el("div", "mcard vigilcard");
     v.appendChild(el("h3", "", "\u{1F56F}\uFE0F Keep the candles lit"));
     v.appendChild(el("small", "", "While the Traitors choose, keep all twelve of your candles burning. If one goes out, your vigil is over. If every Faithful's vigil fails, half of the gold is lost."));
@@ -3968,7 +3971,7 @@ function renderWatch() {
       const b = el("button", "", "\u{1F5E1} Go to the Traitors’ Room");
       b.onclick = () => openRoom(tr.id);
       t.appendChild(b);
-      t.appendChild(el("small", "", "Only you can see this. Send your whisper and tend your candles as well, so you look like everyone else. (Only the Faithful\u2019s candles count.)"));
+      t.appendChild(el("small", "", "Only you can see this. While the Faithful tend their candles, you choose tonight\u2019s victim. Send a whisper as well, so you look like everyone else."));
       box.appendChild(t);
     }
   }
