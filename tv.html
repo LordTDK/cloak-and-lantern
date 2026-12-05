@@ -738,7 +738,7 @@ function tvCredits(f) {
   roll.addEventListener("animationend", () => setTimeout(() => { ov.classList.remove("on"); try { a.pause(); } catch (e) {} }, 3000), { once: true });
 }
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-05-v";
+const APP_BUILD = "2026-12-05-w";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}

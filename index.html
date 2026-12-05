@@ -589,7 +589,7 @@
   <div class="hero">
     <h1><img src="castle-logo.webp" width="900" height="714" alt="Cloak and Lantern"></h1>
     <p class="tagline">Trust no one by candlelight.</p>
-    <button class="howbtn" onclick="openHowTo()">&#9654; How to play <small>(under 2 minutes)</small></button>
+    <button class="howbtn" onclick="openHowTo()">&#9654; How to play <small>(about 3 minutes)</small></button>
     <a class="tvlink" href="tv.html">&#128250; Show a game on a TV</a>
   </div>
   <div id="err"></div>
@@ -706,7 +706,7 @@
 <div id="howto" role="dialog" aria-label="How to play" onclick="if (event.target === this) closeHowTo()">
   <div class="howbox">
     <video id="howvid" controls playsinline preload="none" poster="how-to-play-poster.jpg">
-      <source src="how-to-play.mp4?v=4" type="video/mp4">
+      <source src="how-to-play.mp4?v=5" type="video/mp4">
     </video>
     <button class="ghost" onclick="closeHowTo()">Close</button>
   </div>
@@ -733,6 +733,7 @@
     <button id="skipbtn" class="ghost" style="display:none" onclick="skipPhase()">Skip to next phase (test)</button>
     <button id="stopbtn" class="ghost" style="display:none" onclick="stopClock()">Stop the clock</button>
     <button class="ghost" onclick="openHowTo()">&#9654; How to play</button>
+    <button class="ghost" onclick="openEndRules()">&#9654; End game rules</button>
     <button class="ghost" onclick="openTV()">&#128250; Show on a TV</button>
     <div class="fsrow"><span>Text size</span><button type="button" class="ghost" onclick="setTextSize(-1)" aria-label="Smaller text">A&minus;</button><button type="button" class="ghost" onclick="setTextSize(1)" aria-label="Larger text">A+</button></div>
     <button class="ghost notifybtn" onclick="toggleNotify()"></button>
@@ -1000,7 +1001,18 @@ function openTV() {
 }
 
 /* The how-to-play video */
-function openHowTo() {
+// two films share the player: the main game (everywhere) and the end game rules (inside a game)
+function setFilm(which) {
+  const v = $("howvid"), end = which === "end";
+  if (v.dataset.film === which) return;
+  v.dataset.film = which;
+  v.poster = end ? "end-game-poster.jpg" : "how-to-play-poster.jpg";
+  v.querySelector("source").src = end ? "end-game-rules.mp4?v=1" : "how-to-play.mp4?v=5"; v.load();
+  $("howto").setAttribute("aria-label", end ? "End game rules" : "How to play");
+}
+function openEndRules() { setFilm("end"); openFilm(); }
+function openHowTo() { setFilm("main"); openFilm(); }
+function openFilm() {
   closeDrawer && closeDrawer();
   $("howto").classList.add("on");
   const th = $("theme"); clearInterval(themeFade); th.pause();     // the music stops while the video plays
@@ -4094,7 +4106,9 @@ function renderEnd() {
   const st = game.finale_status;
   const c = el("div", "mcard");
   c.appendChild(el("h3", "", "⚖️ The end game"));
-  if (!finale || !st) { c.appendChild(el("p", "", "The end game begins when only 4 players remain.")); box.appendChild(c); return; }
+  const film = el("button", "ghost", "\u25B6 Watch the end game rules"); film.onclick = openEndRules;
+  if (!finale || !st) { c.appendChild(el("p", "", "The end game begins when only 4 players remain.")); c.appendChild(film); box.appendChild(c); return; }
+  if (st === "voting" || st === "cards") c.appendChild(film);
   const fp = finale.players || [];
   const votes = {}; (finale.votes || []).forEach(v => votes[v.player] = v);
   const iVote = me && me.alive && !hostOnly && fp.some(p => p.id === me.id);
@@ -4605,7 +4619,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-v";
+const APP_BUILD = "2026-12-05-w";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
@@ -4629,7 +4643,9 @@ function openHelp() {
   if (h.steps && h.steps.length) { const ol = el("ol"); h.steps.forEach(x => ol.appendChild(el("li", "", x))); box.appendChild(ol); }
   const acts = el("div", "hacts");
   (h.actions || []).forEach(([label, fn]) => { const b = el("button", "", label); b.onclick = () => { closeHelp(); fn(); }; acts.appendChild(b); });
-  const how = el("button", "ghost", "▶ Watch How to play"); how.onclick = () => { closeHelp(); openHowTo(); }; acts.appendChild(how);
+  const endNow = !!game && game.status === "active" && game.finale_round > 0;
+  const how = el("button", "ghost", endNow ? "\u25B6 Watch the end game rules" : "\u25B6 Watch How to play");
+  how.onclick = () => { closeHelp(); endNow ? openEndRules() : openHowTo(); }; acts.appendChild(how);
   box.appendChild(acts);
   if (h.tip) box.appendChild(el("p", "htip", "\u{1F4A1} " + h.tip));
   $("help").classList.add("on");
