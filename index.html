@@ -1712,9 +1712,9 @@ function subscribe() {
       if (!rooms.find(r => r.id === m.room_id)) await loadRooms();
       const comings = m.is_system && / (entered|left) .+\.$/.test(String(m.body || ""));
       if (m.room_id === current) addMessage(m);
-      else if (!comings) { unread.add(m.room_id); loadRooms(); }
+      else if (!m.is_system) { unread.add(m.room_id); loadRooms(); }     // the host's posts never flag: the call bar says what to do
       const mine = me && m.player_id === me.id;
-      if (!mine && !comings && (document.hidden || m.room_id !== current)) {
+      if (!mine && !m.is_system && (document.hidden || m.room_id !== current)) {
         if (document.hidden) { missed++; document.title = "(" + missed + ") " + BASE_TITLE; }
         const r = rooms.find(x => x.id === m.room_id);
         const roomName = r ? roomLabel(r) : "a room";
@@ -4506,7 +4506,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-q";
+const APP_BUILD = "2026-12-05-r";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
