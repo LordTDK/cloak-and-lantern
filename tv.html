@@ -132,7 +132,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const GAME_URL = "lordtdk.github.io/cloak-and-lantern";
 let code = new URLSearchParams(location.search).get("code") || "";
-let st = null, skew = 0, sig = "", lastGold = null, seenVotes = 0, spinStarted = {};
+let st = null, skew = 0, sig = "", lastGold = null, seenVotes = 0, spinStarted = {}, rtDoneSeen = {};
 
 function useCode() {
   code = $("codein").value.trim().toUpperCase();
@@ -142,6 +142,14 @@ function useCode() {
   poll();
 }
 $("codein").addEventListener("keydown", e => { if (e.key === "Enter") useCode(); });
+const sounds = {};
+function play(name, vol) {
+  try {
+    const a = sounds[name] || (sounds[name] = new Audio(name + ".mp3"));
+    a.currentTime = 0; a.volume = vol == null ? .8 : vol;
+    const pr = a.play(); if (pr && pr.catch) pr.catch(() => {});
+  } catch (e) {}
+}
 function goFull() { try { document.documentElement.requestFullscreen(); } catch (e) {} }
 // keep the TV awake
 async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) {} }
@@ -158,7 +166,7 @@ async function poll() {
     if (!error && data) {
       if (!data.found) { $("entry").classList.add("on"); $("codein").value = code; return; }
       skew = new Date(data.now).getTime() - Date.now();
-      st = data;
+      st = JSON.parse(JSON.stringify(data).replace(/ \(bot\)/g, ""));     // bots are just names
       draw();
     }
   } catch (e) {}
@@ -167,7 +175,7 @@ setInterval(poll, 2500);
 setInterval(tick, 500);
 
 const STAGES = {
-  morning:      { name: "Morning", sub: "The letters", icon: "\u2600\uFE0F" },
+  morning:      { name: "Dawn", sub: "Open your letters", icon: "\u{1F305}" },
   breakfast:    { name: "Breakfast", sub: "Talk over the night", icon: "\u{1F35E}" },
   mission:      { name: "The Mission", sub: "Earn gold for the pot", icon: "\u2694\uFE0F" },
   discussion:   { name: "Open Discussions", sub: "Talk, plot, scheme", icon: "\u{1F4AC}" },
@@ -184,7 +192,7 @@ function drawPlaque() {
   else if (g.status === "finished") { stage = "The Finale"; sub = "The masks come off"; top += " \u00b7 Day " + g.day; }
   else if (g.status === "closed") { stage = "Game Over"; sub = "The castle is closed"; }
   else {
-    const S = STAGES[g.stage] || STAGES.discussion;
+    const S = g.stage === "morning" && g.day <= 1 ? { name: "Arrival", sub: "Meet in the Hall", icon: "\u{1F3F0}" } : (STAGES[g.stage] || STAGES.discussion);
     top += " \u00b7 Day " + g.day + (g.finale_round > 0 ? " \u00b7 The end game" : "");
     stage = S.icon + " " + S.name;
     sub = S.sub + (g.mode === "host" ? " \u00b7 Host-led" : g.phase_ends_at ? "" : "");
@@ -205,7 +213,11 @@ function scene() {
   if (g.status === "finished" && st.summary) return { kind: "finale", key: "finale" };
   if (r && r.status !== "done") return { kind: "rt", key: "rt" + r.id + r.status + r.round + (r.status === "revealing" ? r.votes.length : "") + (r.status === "pleas" ? pleaIndex(r) : "") };
   if (g.finale_status === "voting") return { kind: "endvote", key: "endvote" };
-  if (r && r.status === "done" && r.day === g.day && g.phase === "roundtable") return { kind: "rtdone", key: "rtdone" + r.id };
+  if (r && r.status === "done" && r.day === g.day && g.phase === "roundtable") {
+    if (!rtDoneSeen[r.id]) rtDoneSeen[r.id] = Date.now();
+    if (Date.now() - rtDoneSeen[r.id] < 10000 && g.stage === "roundtable") return { kind: "rtdone", key: "rtdone" + r.id };
+    return { kind: "lastchat", key: "lastchat" + r.id };
+  }
   if (g.phase === "night") return { kind: "night", key: "night" };
   if (g.phase === "dawn") return { kind: "dawn", key: "dawn" + g.mode };
   if (mo && mo.day === g.day && !mo.revealed) return { kind: "letters", key: "letters" + mo.opened };
@@ -260,7 +272,11 @@ function coinEl(front, back, spinKey) {
   const f = el("img"), b = el("img", "back"); f.src = front; b.src = back;
   c.appendChild(f); c.appendChild(b); box.appendChild(c);
   if (spinKey) {
-    if (!spinStarted[spinKey]) spinStarted[spinKey] = Date.now();
+    if (!spinStarted[spinKey]) {
+      spinStarted[spinKey] = Date.now();
+      play("coin-spin", .7);                                  // the spin, then one great bell as it lands
+      setTimeout(() => { if (sounds["coin-spin"]) sounds["coin-spin"].pause(); play("bell", .9); }, 6000);
+    }
     c.classList.add("spin");
     c.style.animationDelay = -(Date.now() - spinStarted[spinKey]) + "ms";
   }
@@ -345,6 +361,12 @@ function drawSpot(sc) {
       }
       break;
     }
+    case "lastchat": {
+      add("h2", "", "The last talk of the day");
+      const i = add("img", "glowimg"); i.src = "candle-lit.webp";
+      add("div", "sub", (r && r.banished ? r.banished + " has gone. " : "") + "Gather in the Lounge: this is your last chance to talk before night falls, and the Traitors choose again.");
+      break;
+    }
     case "endvote": {
       add("h2", "", "The end game");
       add("div", "sub", "The survivors are deciding, in secret: end the game, or banish one more. A single vote to banish means another round table.");
@@ -365,10 +387,10 @@ function drawSpot(sc) {
     }
     case "letters": {
       const mo = st.morning;
-      add("h2", "", "The morning letters");
+      add("h2", "", "Dawn");
       const i = add("img", "glowimg"); i.src = "envelope.webp";
-      add("div", "big", mo.opened + " of " + mo.letters + " opened");
-      add("div", "sub", "When every letter has been opened, the castle will learn what happened in the night.");
+      add("div", "big", "Open your letters, then read them");
+      add("div", "sub", mo.opened + " of " + mo.letters + " letters opened. When every one has been read, the castle will learn what happened in the night.");
       break;
     }
     case "murder": {
@@ -416,9 +438,11 @@ function drawSpot(sc) {
       break;
     }
     default: {
-      const titles = { morning: "Morning", breakfast: "Breakfast", discussion: "Open discussions", evening: "Evening" };
+      const titles = { morning: g.day <= 1 ? "Arrival" : "Dawn", breakfast: "Breakfast", discussion: "Open discussions", evening: "Evening" };
       add("h2", "", titles[g.stage] || "The open day");
-      add("div", "sub", g.stage === "breakfast" ? "Talk over the night, and decide who you believe." : "Talk, plot and choose your friends carefully. Trust no one by candlelight.");
+      const subs = { morning: g.day <= 1 ? "Welcome to the castle. Meet your fellow guests in the Hall." : "A new day begins in the castle.",
+        breakfast: "Talk over the night, and decide who you believe.", evening: "Gather in the Lounge for the last talk of the day." };
+      add("div", "sub", subs[g.stage] || "Wander the castle, talk and plot. Choose your friends carefully.");
     }
   }
 }

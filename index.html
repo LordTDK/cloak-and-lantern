@@ -644,7 +644,7 @@ const PHASES = {
 };
 // the eight stages of every day, shown on the plaque at the top of the screen
 const STAGES = {
-  morning:      { name: "Morning", sub: "The letters", icon: "\u2600\uFE0F", next: "Breakfast in" },
+  morning:      { name: "Dawn", sub: "Open your letters", icon: "\u{1F305}", next: "Breakfast in" },
   breakfast:    { name: "Breakfast", sub: "Talk over the night", icon: "\u{1F35E}", next: "The mission in" },
   mission:      { name: "The Mission", sub: "Earn gold for the pot", icon: "\u2694\uFE0F", next: "Open discussions in" },
   discussion:   { name: "Open Discussions", sub: "Talk, plot, scheme", icon: "\u{1F4AC}", next: "The round table in" },
@@ -989,7 +989,8 @@ function fmtCountdown(ms) {
 }
 
 function drawPlaque(countText) {
-  const line = $("clockline"), st = curStage(), S = STAGES[st];
+  const line = $("clockline"), st = curStage();
+  const S = st === "morning" && game.day <= 1 ? { name: "Arrival", sub: "Meet in the Hall", icon: "\u{1F3F0}" } : STAGES[st];
   line.className = "phase-" + game.phase + " stage-" + st; line.style.display = "flex";
   $("cl-day").textContent = game.finale_round > 0 ? "Day " + game.day + " \u00b7 The end game" : "Day " + game.day;
   $("cl-icon").textContent = S.icon;
@@ -1314,7 +1315,7 @@ function onGameUpdate(g) {
 async function loadPlayers() {
   const { data } = await db.from("players").select("*").eq("game_id", game.id);
   players = {};
-  (data || []).forEach(p => players[p.id] = p);
+  (data || []).forEach(p => { p.display_name = (p.display_name || "").replace(/ \(bot\)$/, ""); players[p.id] = p; });
 }
 
 async function loadRooms() {
@@ -1409,7 +1410,7 @@ function addMessage(m) {
   n.textContent = m.is_system ? "THE HOST" : (players[m.player_id] ? players[m.player_id].display_name : "Unknown");
   if (!m.is_system && m.player_id) { n.dataset.pid = m.player_id; if (looksGone(m.player_id)) n.classList.add("gone"); }
   const t = document.createElement("span");
-  t.textContent = m.body;
+  t.textContent = (m.body || "").replace(/ \(bot\)/g, "");
   d.appendChild(n); d.appendChild(t);
   const box = $("msgs");
   box.appendChild(d);
@@ -1539,7 +1540,7 @@ function renderRoster() {
     const nm = el("span", goneCls(p.id), p.display_name);
     l.appendChild(nm);
     if (p.id === me.id) l.appendChild(document.createTextNode(" (you)"));
-    if (game && game.shield_holder === p.id) l.appendChild(el("small", "", " \u{1F6E1}\uFE0F shield"));
+    if (game && game.shield_shown && game.shield_holder === p.id) l.appendChild(el("small", "", " \u{1F6E1}\uFE0F shield"));
     if (looksGone(p.id)) l.appendChild(el("small", "", " ghost"));
     mem.appendChild(l);
   });
@@ -1822,6 +1823,7 @@ function buildCoin(front, back, alt, revealId, after) {
   const spin = reducedMotion() ? 0 : SPIN_MS;
   const elapsed = started ? Date.now() - started : Infinity;
   if (elapsed < spin + 1500) {
+    if (revealId != null) spinSound(revealId, elapsed);
     wrap.classList.add("spinning");
     wrap.style.setProperty("--spin", spin + "ms");
     // a negative delay lets a re-drawn coin pick up exactly where the old one was
@@ -1836,19 +1838,28 @@ function buildCoin(front, back, alt, revealId, after) {
   return wrap;
 }
 
-function playLanding() {
+const SFX = {};
+function sfx(name) {
+  if (!SFX[name]) { SFX[name] = new Audio(name + ".mp3"); SFX[name].preload = "auto"; }
+  return SFX[name];
+}
+function playSfx(name, from, volume) {
   try {
-    unlockAudio();
-    const t = actx.currentTime;
-    [196, 293.66, 392].forEach((hz, i) => {
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = "sine"; o.frequency.value = hz;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.12 / (i + 1), t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
-      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 2.3);
-    });
+    const a = sfx(name);
+    a.pause(); a.currentTime = Math.max(0, from || 0); a.volume = volume == null ? .8 : volume;
+    const pr = a.play(); if (pr && pr.catch) pr.catch(() => {});
   } catch (e) {}
+}
+function stopSfx(name) { try { if (SFX[name]) SFX[name].pause(); } catch (e) {} }
+// every reveal ends with one great bell
+function playLanding() { stopSfx("coin-spin"); playSfx("bell", 0, .9); }
+// the coin's spin is heard once per reveal, picking up where the spin is
+const spinHeard = new Set();
+function spinSound(id, elapsedMs) {
+  if (spinHeard.has(id) || reducedMotion()) return;
+  spinHeard.add(id);
+  if (elapsedMs > SPIN_MS - 500) return;
+  playSfx("coin-spin", Math.max(0, elapsedMs) / 1000, .7);
 }
 
 function updateDealBar() {
@@ -2735,6 +2746,7 @@ function buildTriCoin(finalKind, revealId, after) {
   const started = reveals[revealId];
   const elapsed0 = started ? Date.now() - started : Infinity;
   if (elapsed0 >= spin + 1500) return wrap;
+  if (revealId != null) spinSound(revealId, elapsed0);
   wrap.classList.add("spinning");
   wrap.style.setProperty("--spin", spin + "ms");
   wrap.style.animationDelay = -elapsed0 + "ms";
@@ -3382,6 +3394,8 @@ function buildRoleCoin(role, spinMs, delayMs) {
   const HALF = 8 + Math.floor(Math.random() * 2);       // 8 or 9 half turns, so the first face is no clue either
   const faceAt = h => ((HALF - h) % 2 === 0) ? role : other;
   setTimeout(() => {
+    playSfx("coin-spin", Math.max(0, 8 - spinMs / 1000), .6);
+    setTimeout(() => stopSfx("coin-spin"), spinMs);
     const t0 = performance.now();
     let shown = -1;
     (function frame(now) {
@@ -3441,7 +3455,7 @@ function renderWatch() {
   if (watch.stakes) {
     const v = el("div", "mcard vigilcard");
     v.appendChild(el("h3", "", "\u{1F56F}\uFE0F Keep the candles lit"));
-    v.appendChild(el("small", "", "While the Traitors choose, the Faithful must keep at least one candle burning between them. If every candle goes out, half of the gold is lost."));
+    v.appendChild(el("small", "", "While the Traitors choose, keep all twelve of your candles burning. If one goes out, your vigil is over. If every Faithful's vigil fails, half of the gold is lost."));
     v.appendChild(vigilNode());
     box.appendChild(v);
   }
@@ -3535,7 +3549,10 @@ function vigilTick(v) {
     for (let i = 0; i < VIGIL_N; i++) {
       if (v.out[i]) continue;
       v.levels[i] -= dt / Math.max(4, life + v.off[i]);
-      if (v.levels[i] <= 0) { v.levels[i] = 0; v.out[i] = true; }
+      if (v.levels[i] <= 0) {                         // one candle out and your vigil is over
+        for (let k = 0; k < VIGIL_N; k++) { v.levels[k] = 0; v.out[k] = true; }
+        break;
+      }
     }
     if (vigilLit(v) !== before || now - v.lastReport > 3000) vigilReport(v);
   }
@@ -3567,8 +3584,8 @@ function vigilDraw(v) {
   });
   const lit = vigilLit(v);
   if (!v.running) v.stat.textContent = lit ? "The Traitors have chosen. Your candles burned until the end." : "The Traitors have chosen.";
-  else if (!lit) v.stat.textContent = "All your candles have gone out. You are done for tonight; the others must keep theirs alight.";
-  else v.stat.textContent = "Tap a candle when it burns low. Once a candle goes out, it is gone.";
+  else if (!lit) v.stat.textContent = "A candle went out, and your vigil is over. The others must keep all of theirs alight.";
+  else v.stat.textContent = "Keep all twelve alight: tap any candle that burns low. If a single one goes out, you are done.";
   if (v.mid) { v.mid.textContent = lit; v.mid.classList.toggle("dim", !lit); }
   if (v.clock) {
     const ends = watch && watch.vigil_ends ? new Date(watch.vigil_ends).getTime() : null;
