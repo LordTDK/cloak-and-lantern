@@ -1225,7 +1225,7 @@ function applyLock() {
   const main = $("main");
   const chatPane = $("msgs").style.display !== "none" || main.classList.contains("hush");
   const room = currentRoom();
-  const hush = !!why && !!room && !(ghostShown() && /Ghosts cannot speak/.test(why)) && !(room.kind === "roundtable" && rtActive());
+  const hush = !!why && !!room && room.kind !== "traitors" && !(ghostShown() && /Ghosts cannot speak/.test(why)) && !(room.kind === "roundtable" && rtActive());
   main.classList.toggle("hush", hush && !viewingLetters && !viewingMission && !viewingRT && !viewingWatch && !viewingEnd && !viewingCastle);
   main.classList.toggle("chat", !viewingLetters && !viewingMission && !viewingRT && !viewingWatch && !viewingEnd && !viewingCastle);
   if (hush) {
@@ -4043,7 +4043,7 @@ async function loadPlainSight() {
   const wasDone = plainInfo && plainInfo.status === "done";
   plainInfo = data || null;
   if (plainInfo && plainInfo.now) plainInfo.skew = new Date(plainInfo.now).getTime() - Date.now();
-  if (plainInfo && plainInfo.status === "done" && !wasDone && navigator.vibrate) { try { navigator.vibrate([0, 200, 100, 200]); } catch (e) {} }
+  if (plainInfo && plainInfo.status === "done" && !wasDone) alertUser("It is done: " + plainInfo.victim + " said the word", "In two minutes the castle will hear the scream.", "start");
   drawPlainBar();
 }
 setInterval(() => { if (myRole === "traitor") loadPlainSight(); }, 12000);
@@ -4642,7 +4642,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-a";
+const APP_BUILD = "2026-12-06-b";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
