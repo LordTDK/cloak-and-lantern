@@ -227,13 +227,15 @@
     .late { animation-duration:.4s; }
   }
   /* Lobby candles */
-  .candles { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px 4px; margin-top:6px; width:100%; align-self:stretch; justify-items:center; }
+  .candles { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px 4px; margin-top:6px; width:100%; align-self:stretch; justify-items:center; }
   .slot { position:relative; display:flex; flex-direction:column; align-items:center; min-width:0; }
   .slot img { width:100%; max-width:52px; height:auto; display:block; }
   .slot .flame { position:absolute; top:0; left:50%; transform:translateX(-50%); transform-origin:50% 90%; animation:flicker 3s ease-in-out infinite; }
   .slot .unlit { opacity:.85; }
   .slot.lit .unlit { visibility:hidden; }
-  .cname { line-height:1.3; font-size:.72em; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:2px; color:var(--cream); }
+  .cname { display:block; width:100%; text-align:center; line-height:1.15; font-size:.7em; white-space:normal; overflow-wrap:normal; word-break:normal;
+    margin-top:2px; color:var(--cream); }
+  .slot { min-width:0; width:100%; }
   .slot.hostc .cname { color:var(--gold); }
   .slot.hostc .cname::after { content:" \2605"; }
   @keyframes flicker { 0%,100% { opacity:1; transform:translateX(-50%) scaleY(1); } 30% { opacity:.92; transform:translateX(-50%) scaleY(1.012); } 55% { opacity:1; transform:translateX(-50%) scaleY(.995); } 80% { opacity:.95; transform:translateX(-50%) scaleY(1.008); } }
@@ -252,7 +254,7 @@
   .rtcount { color:var(--gold); font-variant-numeric:tabular-nums; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; }
-  .pick { background:transparent; color:var(--cream); }
+  .pick { background:transparent; color:var(--cream); min-width:0; overflow-wrap:break-word; line-height:1.2; }
   .pick.sel { background:var(--gold); color:var(--ink); box-shadow:0 0 12px rgba(217,164,65,.5); }
   .fixedtail { font-style:italic; opacity:.9; padding:6px 2px; }
   .rolemask { display:inline-block; padding:0 8px; border:1px dashed var(--gold); border-radius:4px; color:var(--gold); letter-spacing:.15em; font-style:normal; }
@@ -265,7 +267,7 @@
   .vreason { font-style:italic; opacity:.9; margin-top:2px; overflow-wrap:anywhere; }
   .tally { display:flex; flex-direction:column; gap:6px; }
   .trow { display:grid; grid-template-columns:minmax(70px, 30%) 1fr 2em; gap:8px; align-items:center; }
-  .tname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tname { min-width:0; line-height:1.15; overflow-wrap:break-word; }
   .tbar { height:10px; border-radius:5px; background:#0b1a12; border:1px solid var(--gold); overflow:hidden; }
   .tbar span { display:block; height:100%; background:#b8322a; transition:width .5s; }
   .tnum { text-align:right; color:var(--gold); }
@@ -375,7 +377,7 @@
   .sconce img { width:100%; max-width:110px; max-height:170px; aspect-ratio:274/436; object-fit:contain; }
   .sconce.ignite img { animation:ignite 1.2s ease-out; }
   @keyframes ignite { 0% { filter:brightness(.3); transform:scale(.96); } 40% { filter:brightness(1.8); } 100% { filter:none; transform:none; } }
-  .nplaque { padding:3px 8px; border-radius:6px; font-size:.85em; font-weight:bold; letter-spacing:.04em; color:#2b1a05; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  .nplaque { padding:3px 6px; border-radius:6px; font-size:.78em; white-space:normal !important; overflow-wrap:normal; line-height:1.15; text-align:center; width:100%; letter-spacing:0 !important; font-weight:bold; letter-spacing:.04em; color:#2b1a05; max-width:100%; overflow:hidden;
     background:linear-gradient(180deg, #f3d48a 0%, #c8962f 45%, #a8771d 70%, #d9ad52 100%); border:2px solid #5c3d10; box-shadow:inset 0 1px 0 rgba(255,245,210,.8); }
   .sconce.red .nplaque { box-shadow:0 0 12px rgba(255,80,60,.7); }
   .sconce.green .nplaque { box-shadow:0 0 12px rgba(90,220,120,.6); }
@@ -383,7 +385,9 @@
   .endnote { display:block; text-align:center; opacity:.85; }
   #end-reason { width:100%; min-height:64px; font:inherit; }
   .cardrow { display:grid; grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); gap:8px; }
-  .fcard { display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; text-align:center; }
+  .cardrow > * { min-width:0; }
+  .fcard { display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; text-align:center; min-width:0; }
+  .fcard small { width:100%; line-height:1.15; overflow-wrap:normal; overflow:hidden; }
   .fcard img { width:100%; max-width:120px; aspect-ratio:1; object-fit:cover; border-radius:10px; border:2px solid #b8913a; transition:transform .5s; }
   .fcard.taken:not(.up) img { opacity:.25; filter:grayscale(1); }
   .fcard.taken.mine:not(.up) img, .fcard.mine img { box-shadow:0 0 14px rgba(240,200,90,.9); opacity:1; filter:none; }
@@ -573,7 +577,7 @@
   .chead { display:flex; flex-direction:column; align-items:center; gap:10px; margin:40px 0 16px; font-size:1.6em; letter-spacing:.12em; text-transform:uppercase; }
   .chead img { width:90px; border-radius:50%; }
   .chead.faithful { color:var(--gold); } .chead.traitor { color:#ff7a6a; }
-  .cname { font-size:1.35em; margin:10px 0; color:var(--cream); }
+  .crname { font-size:1.35em; margin:10px 0; color:var(--cream); overflow-wrap:anywhere; }
   .cdesign { margin-top:80px; opacity:.8; letter-spacing:.1em; text-transform:uppercase; }
   .cby { font-size:2em; color:var(--gold); margin:8px 0 60px; }
   .cend { font-style:italic; opacity:.85; margin-bottom:40px; }
@@ -1538,6 +1542,15 @@ function renderLobby() {
 /* One candle per player: dark silhouettes for empty places, lit candles for players who have arrived */
 const MAX_PLAYERS = 20;
 let litCandles = null;            // player ids already shown lit (null until the lobby is first drawn)
+function fitNames(sel, minPx) {
+  document.querySelectorAll(sel).forEach(n => {
+    n.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(n).fontSize), guard = 0;
+    while (n.scrollWidth > n.clientWidth + 1 && size > minPx && guard++ < 20) { size -= .5; n.style.fontSize = size + "px"; }
+    if (n.scrollWidth > n.clientWidth + 1) n.style.overflowWrap = "anywhere";
+  });
+}
+window.addEventListener("resize", () => { fitNames(".cname", 8); fitNames(".nplaque", 8); fitNames(".fcard small", 8); });
 function renderCandles(list) {
   const box = $("lb-list");
   const firstDraw = litCandles === null || box.dataset.game !== game.id;
@@ -1572,6 +1585,7 @@ function renderCandles(list) {
     box.appendChild(slot);
   }
   litCandles = new Set(list.map(p => p.id));
+  requestAnimationFrame(() => fitNames("#lb-list .cname", 8));
 }
 
 async function startGame() {
@@ -3957,7 +3971,8 @@ function renderCastle() {
   [0, 1, 2, 3].forEach(i => mk("rect", { x: 60 + i * 50, y: 965, width: 50, height: 12, fill: i % 2 ? "#efe3c4" : ink, stroke: ink, "stroke-width": 1.5 }));
   T(60, 1004, "0", 18); T(160, 1004, "20", 18); T(260, 1004, "40 FT", 18);
   mk("rect", { x: 680, y: 935, width: 280, height: 90, fill: "#efe3c4", stroke: ink, "stroke-width": 2 });
-  T(820, 965, (game.name || "Cloak and Lantern").toUpperCase().slice(0, 22), 20, { "letter-spacing": 2, "font-weight": "bold" });
+  const gname = (game.name || "Cloak and Lantern").toUpperCase().slice(0, 30);
+  T(820, 965, gname, Math.min(20, 250 / (gname.length * .72)), { "letter-spacing": 1, "font-weight": "bold" });
   T(820, 992, "DAY " + game.day + " · SHEET 1 OF 1", 16, { "letter-spacing": 2 });
   T(820, 1014, "DRAWN BY THE STEWARD", 14, { "letter-spacing": 2, opacity: .75 });
   box.appendChild(svg);
@@ -4158,6 +4173,7 @@ function renderEnd() {
       row.appendChild(cell);
     });
     box.appendChild(row);
+    requestAnimationFrame(() => fitNames(".sconce .nplaque", 8));
     if (st === "voting") box.appendChild(el("small", "endnote", finale.voted + " of " + fp.length + " have locked in. Nobody sees a vote until every sconce lights."));
   }
 
@@ -4209,6 +4225,7 @@ function renderEnd() {
       cell.appendChild(el("small", "", k.who ? k.who + (k.mine ? " (you)" : "") : "Face down"));
       if (st === "cards" && !k.taken && iVote && !iHave) cell.onclick = () => pickCard(k.slot);
       grid.appendChild(cell);
+      requestAnimationFrame(() => fitNames(".fcard small", 8));
     });
     box.appendChild(grid);
     if (st === "cards") box.appendChild(el("small", "endnote", iVote ? (iHave ? "Your card is drawn. Wait for the others…" : "Tap a card to take it. Once someone takes a card, nobody else can.") : "The survivors are drawing their cards."));
@@ -4329,7 +4346,7 @@ function rollCredits(s) {
   roll.appendChild(el("div", "cwin " + s.winner, s.winner === "traitors" ? "The Traitors won" : "The Faithful won"));
   const section = (title, cls, img, list) => {
     const h = el("div", "chead " + cls); const ic = el("img"); ic.src = img; ic.alt = ""; h.appendChild(ic); h.appendChild(el("span", "", title)); roll.appendChild(h);
-    list.forEach(p => roll.appendChild(el("div", "cname", p.name.replace(/ \(bot\)$/, ""))));
+    list.forEach(p => roll.appendChild(el("div", "crname", p.name.replace(/ \(bot\)$/, ""))));
   };
   const byName = (a, b) => a.name.localeCompare(b.name);
   section("The Faithful", "faithful", "card-faithful.webp", s.players.filter(p => p.role !== "traitor").sort(byName));
@@ -4642,7 +4659,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-b";
+const APP_BUILD = "2026-12-06-c";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
