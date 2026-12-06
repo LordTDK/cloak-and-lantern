@@ -341,6 +341,13 @@
   @keyframes hgpulse { 50% { opacity:.55; } }
   #rtbar .hourglass + button { align-self:flex-start; }
   /* Choosing how the game runs */
+  .modeslide { position:relative; display:flex; border:1px solid var(--gold); border-radius:24px; padding:3px; background:#0b1a12; }
+  .modeslide label { flex:1; position:relative; z-index:1; text-align:center; cursor:pointer; padding:8px 4px; border-radius:20px; color:var(--cream); transition:color .25s; }
+  .modeslide input { position:absolute; opacity:0; pointer-events:none; }
+  .modeslide label:has(input:checked) { color:var(--ink); font-weight:bold; }
+  .modeslide .knob { position:absolute; top:3px; bottom:3px; left:3px; width:calc(50% - 3px); border-radius:20px; background:var(--gold); transition:transform .3s ease; }
+  .modeslide:has(label:nth-child(2) input:checked) .knob { transform:translateX(100%); }
+  .modedesc { display:block; min-height:2.6em; line-height:1.35; opacity:.9; margin-top:-2px; }
   .modepick { border:1px solid rgba(217,164,65,.5); border-radius:8px; padding:8px 10px; margin:0; display:flex; flex-direction:column; gap:8px; }
   .modepick legend { color:var(--gold); padding:0 4px; font-size:.95em; }
   .modeopt { display:flex; gap:10px; align-items:flex-start; cursor:pointer; padding:6px; border-radius:6px; }
@@ -612,15 +619,13 @@
     <h2>Start a new game</h2>
     <input id="cg-name" placeholder="Game name">
     <input id="cg-me" placeholder="Your display name" maxlength="24">
-    <fieldset class="modepick">
-      <legend>How should the game run?</legend>
-      <label class="modeopt"><input type="radio" name="cg-mode" value="host" checked>
-        <span><b>Host-led</b><small>No clocks. You move the game on from the open day to the round table to the night, once everyone is ready. Best for playing together in one sitting.</small></span></label>
-      <label class="modeopt"><input type="radio" name="cg-mode" value="real">
-        <span><b>Real-time clock</b><small>Plays over several days: letters at 9am, round table at 8pm, the Traitors strike after 10pm.</small></span></label>
-      <label class="modeopt" id="cg-fastopt" style="display:none"><input type="radio" name="cg-mode" value="fast">
-        <span><b>Fast test</b><small>Testing only: each day lasts about eight minutes.</small></span></label>
-    </fieldset>
+    <div class="modeslide" role="radiogroup" aria-label="How should the game run?">
+      <label><input type="radio" name="cg-mode" value="host" checked onchange="modeDesc()"><span>Host-led</span></label>
+      <label><input type="radio" name="cg-mode" value="real" onchange="modeDesc()"><span>Real-time clock</span></label>
+      <label id="cg-fastopt" style="display:none"><input type="radio" name="cg-mode" value="fast" onchange="modeDesc()"><span>Fast test</span></label>
+      <i class="knob"></i>
+    </div>
+    <small id="cg-modedesc" class="modedesc"></small>
     <button onclick="createGame()">Create game</button>
   </div>
   <div class="card">
@@ -685,7 +690,7 @@
   <div class="card" id="hc-mcard" style="display:none">
     <h2 id="hc-gold" class="goldicon"></h2>
     <small id="hc-mission"></small>
-    <select id="hc-mkind" aria-label="Mission type">
+    <select id="hc-mkind" aria-label="Mission type" hidden>
       <option value="surprise">Surprise me</option>
       <option value="riddles">The Riddles of the Lantern Hall</option>
       <option value="memory">The Treasury Match (memory)</option>
@@ -791,11 +796,7 @@
       <h3>In this room</h3>
       <div id="ro-members"></div>
       <button id="ro-split" class="ghost" onclick="splitRoom()">New room with ticked people</button>
-      <div id="ro-addbox">
-        <h3>Add people</h3>
-        <div id="ro-others"></div>
-        <button onclick="addToRoom()">Add ticked people to this room</button>
-      </div>
+      <div id="ro-addbox" style="display:none"><div id="ro-others"></div></div>
     </div>
     <div id="murder"></div>
     <div id="msgs"></div>
@@ -868,6 +869,16 @@ function screen(id) {
 /* ---------- The theme music on the start screen ---------- */
 let themeFade = null, themeWanted = false;
 function musicOn() { try { return localStorage.getItem("cl_music") !== "0"; } catch (e) { return true; } }
+const MODE_DESC = {
+  host: "No clocks. You move the game on from the open day to the round table to the night, once everyone is ready. Best for playing together in one sitting.",
+  real: "Plays over several days: letters at 9am, round table at 8pm, the Traitors strike after 10pm.",
+  fast: "Testing only: each day lasts about eight minutes."
+};
+function modeDesc() {
+  const pick = document.querySelector('input[name="cg-mode"]:checked');
+  const d = $("cg-modedesc"); if (d) d.textContent = MODE_DESC[pick ? pick.value : "host"];
+}
+setTimeout(modeDesc, 0);
 function onLanding() { return $("landing").classList.contains("on"); }
 function howtoOpen() { return $("howto").classList.contains("on"); }
 function fadeTheme(to, ms, then) {
@@ -991,7 +1002,9 @@ function toastGo() {
   if (tag === "watch" || tag === "night") { const tr = rooms.find(r => r.kind === "traitors"); return myRole === "traitor" && tr && watch && watch.stakes ? openRoom(tr.id) : openWatch(); }
   if (tag === "end") return openEnd();
 }
+const DIRECTED = ["letter", "letters", "mission", "rt", "night", "watch", "end"];
 function alertUser(title, body, tag) {
+  if (DIRECTED.includes(tag) && !document.hidden) return;      // the screen changes by itself: no banner needed
   if (chatStarted && !document.hidden) showToast(title, body, tag);
   if (!notifyOn()) return;
   ping();
@@ -1266,7 +1279,8 @@ function drawPlaque(countText) {
   const fin = game.finale_round > 0 && game.status === "active";
   const S = fin ? { name: "End game", sub: { voting: "Light your sconce", revealing: "The sconces light", banishing: "One more banishment", cards: "Draw a card", cards_done: "The cards are turned" }[game.finale_status] || "The last few", icon: "\u2696\uFE0F" }
     : st === "morning" && game.day <= 1 ? { name: "Arrival", sub: "Meet in the Hall", icon: "\u{1F3F0}" } : STAGES[st];
-  line.className = "phase-" + game.phase + " stage-" + st; line.style.display = "flex";
+  line.className = "phase-" + game.phase + " stage-" + st;
+  line.style.display = (!game.roles_dealt || (!hostOnly && letters.some(l => !l.read_at))) && !fin ? "none" : "flex";
   $("cl-day").textContent = "Day " + game.day + " \u00b7";
   $("cl-icon").textContent = S.icon;
   $("cl-phase").textContent = S.name;
@@ -1404,7 +1418,7 @@ function renderConsole() {
     : open ? mission.title + " is under way: " + mission.answered + " of " + mission.total + " have answered."
     : "Last mission: " + mission.solved + " succeeded and " + (mission.total - mission.solved) + " failed, " + mission.gold_won.toLocaleString() + " gold won.";
   $("hc-mstart").style.display = open ? "none" : "block";
-  $("hc-mkind").style.display = open ? "none" : "block";
+  $("hc-mkind").style.display = "none";
   $("hc-mstart").disabled = !canStartMission();
   $("hc-mend").style.display = open ? "block" : "none";
 }
@@ -1943,7 +1957,7 @@ function renderRoster() {
     l.appendChild(document.createTextNode(p.display_name));
     oth.appendChild(l);
   });
-  $("ro-addbox").style.display = canAct && others.length ? "flex" : "none";
+  $("ro-addbox").style.display = "none";          // people cannot be added to a room: they choose where to be
 }
 
 async function addToRoom() {
@@ -2005,6 +2019,9 @@ function returnPlan() {
   if (!called || !game || !me) return null;
   if (called === "letters") {
     if (letters.some(l => !l.read_at)) return null;                       // open them first
+    const spin = (reducedMotion() ? 0 : SPIN_MS) + 1200;
+    const spinning = letters.filter(l => reveals[l.id] && Date.now() - reveals[l.id] < spin);
+    if (spinning.length) { setTimeout(drawReturn, Math.max(...spinning.map(l => spin - (Date.now() - reveals[l.id]))) + 50); return null; }
     if (calledAtDawn) {
       if (!me.alive) return { label: "Watch the castle \u25B8", go: () => { endCall(); openCastle(); } };
       if (curStage() === "morning") return { wait: "Waiting for everyone to open their letters\u2026" };
@@ -3340,7 +3357,7 @@ function renderAdvance() {
   const label = stageStatus ? (hostOnly ? "Advance to " + stageStatus.next + " \u2192" : cap(stageStatus.next.replace(/^the /, "")) + " \u25B8") : "Advance";
   const why = stageStatus ? (stageStatus.ready ? (hostOnly ? "Everything is done. Move the game on when you are ready." : "Host: ready to move on") : stageStatus.waiting) : "";
   const bar = $("advbar");
-  const pickMission = !!stageStatus && stageStatus.next_stage === "mission";
+  const pickMission = false;          // the castle always chooses the mission
   ["adv-kind", "hc-adv-kind"].forEach(id => { const k = $(id); if (k) k.style.display = pickMission ? "block" : "none"; });
   if (bar) {
     bar.style.display = show && chatStarted && !hostOnly ? "flex" : "none";
@@ -3365,7 +3382,7 @@ async function advanceStage() {
   } else if (!confirm("Move the game on to " + stageStatus.next + "?")) return;
   $("adv-btn").disabled = true; $("hc-adv-btn").disabled = true;
   const kindSel = hostOnly ? $("hc-adv-kind") : $("adv-kind");
-  const kind = stageStatus.next_stage === "mission" && kindSel ? kindSel.value : null;
+  const kind = null;
   const { error } = await db.rpc("advance_stage", { p_game: game.id, p_kind: kind, p_force: force });
   if (error) alert(error.message);
   const { data: g } = await db.from("games").select("*").eq("id", game.id).single();
@@ -3641,7 +3658,7 @@ function renderMissionHost(box, host, keepKind) {
       const b = el("button", "", "Start today's mission");
       b.disabled = !canStartMission();
       b.onclick = startMission;
-      h.appendChild(sel); h.appendChild(b);
+      h.appendChild(b);
       if (b.disabled) h.appendChild(el("small", "", phasesOn() && game.phase !== "day" ? "Missions can only start during the open day." : "Today's mission has already been played."));
     }
     box.appendChild(h);
@@ -3943,10 +3960,8 @@ async function submitAnswer() {
 }
 
 async function startMission() {
-  const sel = hostOnly ? $("hc-mkind") : $("m-kind");
-  const kind = sel ? sel.value : "surprise";
-  const label = (MISSION_KINDS.find(k => k[0] === kind) || [0, "a mission"])[1];
-  if (!confirm("Start today's mission (" + label + ")? Every player still in the game will be given their own task.")) return;
+  const kind = "surprise";              // the castle always chooses the mission
+  if (!confirm("Start today's mission? The castle chooses which one. Every player still in the game will be given their own task.")) return;
   const { error } = await db.rpc("start_mission", { p_game: game.id, p_kind: kind });
   if (error) return alert(error.message);
   await loadMission();
@@ -4543,6 +4558,7 @@ async function loadWatch(autoOpen) {
   loadRooms();
 }
 
+setInterval(() => { if (watchOpen() && watch.stakes && !watch.chosen) loadWatch(false); }, 4000);
 function openWatch() {
   current = null;
   closeDrawer();
@@ -4748,8 +4764,7 @@ function vigilNode() {
   const node = el("div");
   v.clock = el("div", "rtcount");
   const row = el("div", "vigil ring");
-  v.mid = el("div", "ringmid");
-  row.appendChild(v.mid);
+  v.mid = null;
   v.btns = Array.from({ length: VIGIL_N }, (_, i) => {
     const b = el("button");
     b.type = "button";
@@ -4781,7 +4796,10 @@ function toggleNewRoom() {
   if (box.style.display === "flex") { box.style.display = "none"; return; }
   const list = $("nr-players");
   list.innerHTML = "";
-  Object.values(players).filter(p => p.id !== me.id).forEach(p => {
+  // a private talk can only be set up with people in the same room as you
+  const withMe = Object.values(players).filter(p => p.id !== me.id && p.alive && (!castle || !castle.open || !me.location || p.location === me.location));
+  if (!withMe.length) list.appendChild(el("small", "", "Nobody else is in this room with you. Go to where they are on the castle plan first."));
+  withMe.forEach(p => {
     const l = document.createElement("label");
     const c = document.createElement("input");
     c.type = "checkbox"; c.value = p.id;
@@ -4806,7 +4824,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-d";
+const APP_BUILD = "2026-12-06-e";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
