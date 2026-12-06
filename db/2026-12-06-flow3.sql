@@ -1,0 +1,8 @@
+-- Full run-through fixes (applied via the Supabase migrations of the same names):
+--  flow3_no_stalls: round table gathers for 90 s in host-led games; missions end 6 min after starting;
+--                   an undecided shield winner keeps it after 90 s; 2 min after the Traitors choose, everyone's day ends.
+--  end_day_note_fix: "End my day" rows carry the note 'ended their day' (the note must be 2+ characters).
+--  unopened_letters_this_stage: only letters sent in the current stage hold the game up.
+--  endgame_at_roundtable: if a murder leaves 4 or fewer, that day's round table is the end game.
+--  rt_done_after_announcement: the banishment is announced before the round table closes,
+--                   so the Lounge call and the end game come after the news.

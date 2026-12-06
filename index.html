@@ -1633,8 +1633,9 @@ function onGameUpdate(g) {
   if (!hostOnly && chatStarted && game && g.status === "active" && g.stage !== game.stage) {
     if (g.stage === "morning") setTimeout(async () => { await loadLetters(); callTo("letters"); }, 900);
     else if (g.stage === "mission") setTimeout(async () => { await loadMission(); if (mission && mission.status === "open") callTo("mission"); }, 900);
-    else if (g.stage === "roundtable") setTimeout(async () => { await loadRT(); callTo("rt"); }, 900);
+    else if (g.stage === "roundtable" && !(g.finale_round > 0)) setTimeout(async () => { await loadRT(); if (!(game.finale_round > 0)) callTo("rt"); }, 900);
   }
+  if (!hostOnly && chatStarted && game && (g.stage !== game.stage || g.shield_holder !== game.shield_holder || g.shield_shown !== game.shield_shown)) setTimeout(loadShield, 500);
   if (!hostOnly && chatStarted && game) setTimeout(drawReturn, 1000);
   if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
   const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
@@ -1777,10 +1778,12 @@ async function openRoom(id) {
   const room = rooms.find(r => r.id === id);
   $("rname").textContent = roomLabel(room);
   loadRooms();
-  const { data } = await db.from("messages").select("*").eq("room_id", id).order("created_at").limit(200);
+  // the latest 300 messages, oldest first (a long game's Hall holds far more than that)
+  const { data } = await db.from("messages").select("*").eq("room_id", id).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(300);
+  if (current !== id) return;            // they have moved on while this loaded
   $("msgs").innerHTML = "";
   seen = new Set();
-  (data || []).forEach(addMessage);
+  (data || []).reverse().forEach(addMessage);
 }
 
 function addMessage(m) {
@@ -2005,7 +2008,10 @@ function onCalledPane(name) {
   if (name === called || (called === "end" && name === "endgame")) return true;
   return called === "rt" && name === "chat" && !!rtRoom() && current === rtRoom().id;
 }
-function missionSettled() { return !mission || (mission.status !== "open" && !(shieldInfo && shieldInfo.pending)); }
+function missionSettled() {
+  if (!mission || (game && curStage() !== "mission")) return true;      // once the day has moved on, so has the mission
+  return mission.status !== "open" && !(shieldInfo && shieldInfo.pending);
+}
 function navLocked() {
   if (!called || !me || !me.alive || !game || game.status !== "active" || game.host_id === userId) return false;   // the host keeps their menu, to run the game
   return (called === "mission" && !missionSettled()) || (called === "rt" && rtActive());
@@ -3514,6 +3520,7 @@ function shieldCard() {
   c.appendChild(el("h3", "", "You won the shield!"));
   c.appendChild(el("p", "", "You completed the mission, and the shield is yours. Whoever holds it tonight cannot be murdered, though they can still be banished or recruited. At dawn it is gone."));
   c.appendChild(el("p", "", "Keep it for yourself, or give it away. Everyone will receive a letter telling them what you chose."));
+  if (hostLed()) c.appendChild(el("small", "", "If you have not chosen within 90 seconds, you keep it."));
   const keep = el("button", "", shieldSending ? "Sealing…" : "Keep the shield");
   keep.disabled = shieldSending; keep.onclick = () => chooseShield(null);
   c.appendChild(keep);
@@ -3527,6 +3534,15 @@ function shieldCard() {
   return c;
 }
 
+// host-led missions end by themselves 6 minutes after they begin
+function tickMissionClock() {
+  const e = $("m-clock"); if (!e || !mission || mission.status !== "open") return;
+  const left = new Date(mission.created_at).getTime() + 6 * 60000 - serverNow();
+  e.textContent = left > 0 ? "The mission ends in " + fmtCountdown(left) : "Time is up\u2026";
+}
+setInterval(tickMissionClock, 1000);
+// while players are held on the mission screen, keep checking in case an update was missed
+setInterval(() => { if (called === "mission" && game && game.status === "active" && !missionSettled() && (!myTask || myTask.answered_at || mission.status !== "open")) loadMission(); }, 5000);
 function missionKind() { return (mission && mission.kind) || "riddles"; }
 
 function renderMission() {
@@ -3548,6 +3564,7 @@ function renderMission() {
     const c = el("div", "mcard");
     c.appendChild(el("h3", "", mission.title));
     c.appendChild(el("small", "", (mission.day > 0 ? "Day " + mission.day + " · " : "") + (mission.status === "open" ? "Under way" : "Finished")));
+    if (mission.status === "open" && hostLed()) { const mc = el("small", "mclock"); mc.style.display = "block"; mc.id = "m-clock"; c.appendChild(mc); tickMissionClock(); }
     if (mission.status === "open") {
       c.appendChild(el("p", "", (MISSION_BLURB[kind] || MISSION_BLURB.riddles)(mission.gold_per)));
       const bar = el("div", "mprogress"), fill = el("span");
@@ -4635,6 +4652,7 @@ function renderWatch() {
     c.appendChild(ch);
   } else {
     c.appendChild(el("p", "", "Before you sleep: leave a whisper about who you suspect, or simply end your day."));
+    if (hostLed()) c.appendChild(el("small", "", "If you do neither, your day ends by itself two minutes after the Traitors have chosen."));
     const row = el("div", "roombtns");
     const w = el("button", "", "\u{1F56F}\uFE0F Leave a whisper");
     w.onclick = () => { watchMode = "whisper"; renderWatch(); };
@@ -4824,7 +4842,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-e";
+const APP_BUILD = "2026-12-06-f";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
