@@ -555,6 +555,15 @@
   .helpbox ol li { margin-bottom:6px; }
   .helpbox .hacts { display:flex; flex-direction:column; gap:8px; }
   .helpbox .htip { opacity:.85; font-size:.92em; margin:10px 0 0; }
+  #returnbar { display:none; align-items:center; gap:10px; padding:8px 12px; background:#14281c; border-bottom:2px solid var(--gold); }
+  #returnbar.on { display:flex; }
+  #ret-go { flex:1; font-weight:bold; font-size:1.05em; padding:10px 12px; }
+  #ret-go:empty { display:none; }
+  #ret-wait { flex:1; text-align:center; color:#ffd27a; font-style:italic; line-height:1.3; }
+  #ret-wait:empty { display:none; }
+  #menu.locked { visibility:hidden; }
+  .sitdown { font-size:1.2em; padding:14px; font-weight:bold; width:100%; background:var(--gold); color:var(--ink); animation:sitglow 1.4s ease-in-out infinite; }
+  @keyframes sitglow { 50% { box-shadow:0 0 18px rgba(240,200,90,.9); transform:scale(1.02); } }
   #callbar { display:none; align-items:center; gap:10px; padding:10px 12px; background:#2a1408; border-bottom:3px solid #e03b2b; }
   #callbar.on { display:flex; animation:callflash 1.2s ease-in-out infinite; }
   #callbar span { flex:1; font-weight:bold; color:#ffd27a; line-height:1.25; }
@@ -756,6 +765,7 @@
       <small id="who"></small>
     </div>
     <div id="callbar" role="alert"><span id="call-t"></span><button type="button" id="call-go"></button></div>
+    <div id="returnbar"><button type="button" id="ret-go"></button><span id="ret-wait"></span></div>
     <div id="clockline"><div class="plaque" id="plaque">
       <div class="pl-stage"><span class="pl-day" id="cl-day"></span> <span id="cl-icon"></span> <span id="cl-phase"></span></div>
       <div class="pl-sub"><span id="cl-sub"></span><span id="cl-count"></span></div>
@@ -906,7 +916,7 @@ function updateMusicBtn() {
 }, { capture: true }));
 $("theme").addEventListener("playing", updateMusicBtn);
 $("theme").addEventListener("pause", updateMusicBtn);
-function openDrawer() { $("side").classList.add("open"); $("scrim").classList.add("on"); }
+function openDrawer() { if (navLocked()) return; $("side").classList.add("open"); $("scrim").classList.add("on"); }
 function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("on"); }
 
 /* ---------- Notifications ---------- */
@@ -1605,12 +1615,13 @@ function onGameUpdate(g) {
   if (phaseChanged && !hostOnly && chatStarted) setTimeout(() => loadWatch(true), 700);
   if (!hostOnly && chatStarted && JSON.stringify(g.event || null) !== JSON.stringify((game && game.event) || null)) setTimeout(checkEvent, 300);
   if (!hostOnly && chatStarted && game && g.stage !== game.stage) setTimeout(loadPlainSight, 900);
-  // after the mission, everyone goes back to the Hall to talk (unless a letter or the shield needs them first)
-  if (!hostOnly && chatStarted && game && g.stage === "discussion" && game.stage !== "discussion") setTimeout(() => {
-    if (viewingLetters || unreadMorningLetter() || letters.some(l => !l.read_at) || (shieldInfo && shieldInfo.choose)) return;
-    const hall = rooms.find(r => r.kind === "hall");
-    if (hall) openRoom(hall.id);
-  }, 1200);
+  // the host moves the day on: everyone is taken to the right screen
+  if (!hostOnly && chatStarted && game && g.status === "active" && g.stage !== game.stage) {
+    if (g.stage === "morning") setTimeout(async () => { await loadLetters(); callTo("letters"); }, 900);
+    else if (g.stage === "mission") setTimeout(async () => { await loadMission(); if (mission && mission.status === "open") callTo("mission"); }, 900);
+    else if (g.stage === "roundtable") setTimeout(async () => { await loadRT(); callTo("rt"); }, 900);
+  }
+  if (!hostOnly && chatStarted && game) setTimeout(drawReturn, 1000);
   if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
   const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
   if (finaleChanged && chatStarted && !hostOnly) {
@@ -1619,6 +1630,7 @@ function onGameUpdate(g) {
     else if (g.finale_status === "cards" && game.finale_status !== "cards" && me && me.alive) alertUser("Stalemate: draw a card", "Go to the End game.", "end");
     setTimeout(() => loadFinale(true), 600);
     setTimeout(loadStageStatus, 900);
+    if (["voting", "cards"].includes(g.finale_status) && game.finale_status !== g.finale_status) setTimeout(() => callTo("end"), 1200);
   }
   else if (game && (game.clock_mode !== g.clock_mode || game.status !== g.status)) setTimeout(loadForecast, 800);
   game = g;
@@ -1708,7 +1720,7 @@ async function loadRooms() {
     box.appendChild(eb);
   }
   if (watchOpen()) {
-    const wNew = !watch.whispered;
+    const wNew = !watch.whispered && !watch.ended && !(watch.stakes && !watch.chosen && myRole === "traitor");
     const wb = document.createElement("button");
     wb.className = "room" + (viewingWatch ? " sel" : "") + (wNew ? " new" : "");
     wb.textContent = "\u{1F319} Night watch" + (wNew ? " (whisper)" : "");
@@ -1734,7 +1746,7 @@ async function loadRooms() {
     box.appendChild(b);
   });
   const otherUnread = [...unread].some(id => !rtR || id !== rtR.id);
-  const any = otherUnread || lettersUnread > 0 || mNew || rNew || !!(shieldInfo && shieldInfo.choose) || (watchOpen() && !watch.whispered) ||
+  const any = otherUnread || lettersUnread > 0 || mNew || rNew || !!(shieldInfo && shieldInfo.choose) || (watchOpen() && !watch.whispered && !watch.ended) ||
     (endTabOpen() && game.status === "active" && game.finale_status === "voting" && !!me && me.alive && !(finale && finale.mine));
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
@@ -1815,6 +1827,7 @@ function subscribe() {
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "letters" }, async () => {
       await loadLetters();
+      if (!hostOnly && !navLocked() && letters.some(l => !l.read_at)) callTo("letters");
       if (document.hidden) { missed++; document.title = "(" + missed + ") " + BASE_TITLE; }
       alertUser("A sealed letter has arrived for you", "Open Cloak and Lantern to read it.", "letter");
     })
@@ -1822,7 +1835,7 @@ function subscribe() {
     .on("postgres_changes", { event: "*", schema: "public", table: "missions" }, p => {
       if (!game || (p.new && p.new.game_id && p.new.game_id !== game.id)) return;
       loadMission();
-      if (p.eventType === "INSERT" && !hostOnly) alertUser("Today's mission has begun", "Your puzzle is waiting in the Mission tab.", "mission");
+      if (p.eventType === "INSERT" && !hostOnly) { alertUser("Today's mission has begun", "Your puzzle is waiting in the Mission tab.", "mission"); setTimeout(() => { if (called !== "mission") callTo("mission"); }, 700); }
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "mission_tasks" }, () => loadMission())
     .on("postgres_changes", { event: "*", schema: "public", table: "roundtables" }, p => {
@@ -1831,7 +1844,7 @@ function subscribe() {
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "votes" }, () => loadRT())
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "rt_presence" }, () => loadRT())
-    .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => loadNight())
+    .on("postgres_changes", { event: "*", schema: "public", table: "nights" }, () => { loadNight(); loadWatch(false); })
     .on("postgres_changes", { event: "*", schema: "public", table: "murder_votes" }, () => loadNight())
     .on("postgres_changes", { event: "*", schema: "public", table: "night_whispers" }, () => loadWatch(false))
     .on("postgres_changes", { event: "*", schema: "public", table: "finale_votes" }, () => loadFinale(false))
@@ -1953,6 +1966,87 @@ async function splitRoom() {
   openRoom(data);
 }
 
+/* ---------- The director: the host's moves take everyone to the right screen ----------
+   Letters, the mission, the round table and the end game call every player to their screen, wherever they are.
+   A Return button at the top takes them back to where they were (after the round table: to the Lounge).
+   During the mission and the round table there is no way out until it is over. */
+let called = null, backTo = null, calledAtDawn = false, directing = false;
+function callTo(pane) {
+  if (!chatStarted || hostOnly || !game || !me) return;
+  if (!called) backTo = { pane: curPane(), room: current };
+  called = pane;
+  calledAtDawn = pane === "letters" && phasesOn() && curStage() === "morning" && game.day > 1;    // day one's dawn is the role letters
+  directing = true;
+  try {
+    clearCall();
+    if (pane === "letters") openLetters();
+    else if (pane === "mission") openMission();
+    else if (pane === "rt") openRT();
+    else if (pane === "end") openEnd();
+  } finally { directing = false; }
+  drawReturn();
+}
+function onCalledPane(name) {
+  if (!called) return false;
+  if (name === called || (called === "end" && name === "endgame")) return true;
+  return called === "rt" && name === "chat" && !!rtRoom() && current === rtRoom().id;
+}
+function missionSettled() { return !mission || (mission.status !== "open" && !(shieldInfo && shieldInfo.pending)); }
+function navLocked() {
+  if (!called || !me || !me.alive || !game || game.status !== "active" || game.host_id === userId) return false;   // the host keeps their menu, to run the game
+  return (called === "mission" && !missionSettled()) || (called === "rt" && rtActive());
+}
+function placeName(b) {
+  if (b && b.room && roomById(b.room)) return roomLabel(roomById(b.room));
+  if (b && b.pane === "castle") return "the castle plan";
+  const h = homeRoom(); return h ? roomLabel(h) : "the castle";
+}
+function returnPlan() {
+  if (!called || !game || !me) return null;
+  if (called === "letters") {
+    if (letters.some(l => !l.read_at)) return null;                       // open them first
+    if (calledAtDawn) {
+      if (!me.alive) return { label: "Watch the castle \u25B8", go: () => { endCall(); openCastle(); } };
+      if (curStage() === "morning") return { wait: "Waiting for everyone to open their letters\u2026" };
+      return { label: "Continue to breakfast \u25B8", go: () => { endCall(); const h = homeRoom(); if (h) openRoom(h.id); else openCastle(); } };
+    }
+    return { label: "\u25C2 Return to " + placeName(backTo), go: goBack };
+  }
+  if (called === "mission") {
+    if (!missionSettled()) return me.alive ? { wait: mission.status === "open" ? "Stay here until everyone has finished the mission." : "Waiting for the shield to be kept or given away." } : null;
+    return { label: "\u25C2 Return to " + placeName(backTo), go: goBack };
+  }
+  if (called === "rt") {
+    if (rtActive() || game.finale_round > 0) return null;
+    if (!me.alive) return { label: "Go to the castle plan \u25B8", go: () => { endCall(); openCastle(); } };
+    const lounge = rooms.find(r => r.place === "lounge");
+    return { label: "Go to the Lounge \u25B8", go: () => { endCall(); if (lounge) { if (me.alive && castle && castle.open && me.location !== lounge.id) enterPlace(lounge.id); else openRoom(lounge.id); } else { const h = homeRoom(); if (h) openRoom(h.id); } } };
+  }
+  return null;
+}
+function endCall() { called = null; backTo = null; calledAtDawn = false; drawReturn(); }
+function goBack() {
+  const b = backTo; endCall();
+  const r = b && b.room ? roomById(b.room) : null;
+  if (r) {
+    if (r.place && me.alive && castle && castle.open && me.location !== r.id) return enterPlace(r.id);
+    return openRoom(r.id);
+  }
+  if (b && b.pane === "castle") return openCastle();
+  if (b && b.pane === "watch" && watchOpen()) return openWatch();
+  const h = homeRoom(); if (h) openRoom(h.id); else openCastle();
+}
+function drawReturn() {
+  const bar = $("returnbar"); if (!bar) return;
+  $("menu").classList.toggle("locked", navLocked());
+  const plan = onCalledPane(curPane()) ? returnPlan() : null;
+  bar.classList.toggle("on", !!plan);
+  const go = $("ret-go"), wait = $("ret-wait");
+  go.textContent = plan && plan.label ? plan.label : "";
+  go.onclick = plan && plan.go ? plan.go : null;
+  wait.textContent = plan && plan.wait ? plan.wait : "";
+}
+
 /* ---------- Letters and the role delivery ---------- */
 function curPane() { return viewingLetters ? "letters" : viewingMission ? "mission" : viewingRT ? "rt" : viewingWatch ? "watch" : viewingEnd ? "endgame" : viewingCastle ? "castle" : "chat"; }
 
@@ -1964,6 +2058,7 @@ function showPane(name) {
   viewingWatch = w;
   viewingEnd = en;
   viewingCastle = ca;
+  if (called && !directing && !onCalledPane(name)) { called = null; backTo = null; calledAtDawn = false; }
   clearCall(name);
   $("msgs").style.display = (l || mi || r || w || en || ca) ? "none" : "flex";
   $("send").style.display = (l || mi || r || w || en || ca || ghostShown()) ? "none" : "flex";
@@ -1981,6 +2076,7 @@ function showPane(name) {
   updatePeopleBtn();
   applyLock();
   placeBar();
+  drawReturn();
 }
 
 /* The ghost banner waits until the player has opened their letter and the coin has landed */
@@ -2343,7 +2439,7 @@ async function loadRT() {
   if (chatStarted) loadRooms();
   applyLock();
   renderRtBar();
-  if ((viewingRT || (rtRoom() && current === rtRoom().id)) && rt && rt.status === "gathering" && me && me.alive && !rtPresence.has(me.id)) takeSeat();
+  drawReturn();
 }
 
 function onRTChange(row, kind) {
@@ -2354,6 +2450,7 @@ function onRTChange(row, kind) {
   const fresh = !before || before.id !== row.id;
   if (kind === "INSERT" || (fresh && row.status === "gathering")) {
     alertUser("The round table is gathering", "Take your seat at the Round Table.", "rt");
+    setTimeout(() => { if (called !== "rt") callTo("rt"); }, 700);
   } else if (before && before.status !== row.status && row.status === "discussion") {
     alertUser("The round table discussion has begun", "You have five minutes to talk.", "rt");
   } else if (before && before.status !== row.status && row.status === "voting" && row.round === 1) {
@@ -2373,7 +2470,6 @@ async function openRT() {
   if (rtTalking() && room) {
     if (current !== room.id || curPane() !== "chat") await openRoom(room.id);
     $("rname").textContent = "Round Table";
-    if (rt.status === "gathering") takeSeat();
     renderRtBar();
     return;
   }
@@ -2391,8 +2487,10 @@ let seating = false;
 async function takeSeat() {
   if (seating || !game || !me || !me.alive || hostOnly || rtPresence.has(me.id)) return;
   seating = true;
+  renderRtBar();
   try { await db.rpc("rt_enter", { p_game: game.id }); rtPresence.add(me.id); } catch (e) {}
   seating = false;
+  renderRtBar();
 }
 
 /* The bar above the round table chat: who is seated, the discussion countdown, the plea order. */
@@ -2415,6 +2513,11 @@ function renderRtBar() {
     const alive = Object.values(players).filter(p => p.alive);
     const chips = el("div", "chips");
     alive.forEach(p => chips.appendChild(el("span", "chip" + (rtPresence.has(p.id) ? " host" : ""), p.display_name)));
+    if (me && me.alive && !hostOnly && !rtPresence.has(me.id)) {
+      const sit = el("button", "sitdown", seating ? "Sitting down\u2026" : "\u{1FA91} Sit down at the table");
+      sit.onclick = takeSeat;
+      bar.appendChild(sit);
+    }
     bar.appendChild(el("small", "", rtPresence.size + " of " + alive.length + " are seated"));
     bar.appendChild(chips);
     if (game.host_id === userId) {
@@ -3304,6 +3407,7 @@ async function loadMission() {
   if (hostOnly) { renderConsole(); return; }
   if (viewingMission) renderMission();
   if (chatStarted) loadRooms();
+  drawReturn();
 }
 
 function openMission() {
@@ -3375,6 +3479,7 @@ async function loadShield() {
   }
   if (viewingMission) renderMission();
   loadRooms();
+  drawReturn();
 }
 async function chooseShield(target) {
   const who = target ? nameOf(target) : "yourself";
@@ -4035,6 +4140,7 @@ function followLocation() {
   if (loc === lastLoc || movingSelf) return;
   lastLoc = loc;
   loadRooms().then(() => {
+    if (called) { drawReturn(); return; }
     if (loc && !viewingLetters && !viewingWatch && !viewingEnd && !viewingRT) openRoom(loc);
     else if (viewingCastle) loadCastle();
   });
@@ -4420,12 +4526,15 @@ async function loadWatch(autoOpen) {
   if (!game || !me || hostOnly || !chatStarted) return;
   const { data, error } = await db.rpc("my_night_watch", { p_game: game.id });
   if (error) return;
-  const wasOpen = watchOpen();
+  const wasOpen = watchOpen(), wasChosen = !!(watch && watch.chosen);
   watch = data || { open: false };
   if (!watch.whispered) watchEditing = false;
   if (watchOpen()) {
     const tr = rooms.find(r => r.kind === "traitors");
-    if (autoOpen && !wasOpen && !viewingLetters) { if (myRole === "traitor" && tr) openRoom(tr.id); else openWatch(); }
+    // night falls: the Traitors go to their tower, everyone else to the night watch
+    if (autoOpen && !wasOpen && !viewingLetters) { if (myRole === "traitor" && tr && !watch.chosen) openRoom(tr.id); else openWatch(); }
+    // the Traitors have chosen: they come down to the night watch like everyone else
+    else if (myRole === "traitor" && watch.chosen && !wasChosen && tr && current === tr.id) openWatch();
   } else if (viewingWatch) {
     const home = homeRoom();
     if (home) openRoom(home.id);
@@ -4454,17 +4563,27 @@ function renderWatch() {
     box.appendChild(c);
     return;
   }
-  if (watch.stakes && myRole !== "traitor") {
+  const vigilOn = watch.stakes && !watch.chosen;        // the Traitors are still choosing
+  if (vigilOn && myRole !== "traitor") {
     const v = el("div", "mcard vigilcard");
     v.appendChild(el("h3", "", "\u{1F56F}\uFE0F Keep the candles lit"));
     v.appendChild(el("small", "", "While the Traitors choose, keep all twelve of your candles burning. If one goes out, your vigil is over. If every Faithful's vigil fails, half of the gold is lost."));
     v.appendChild(vigilNode());
     box.appendChild(v);
+  } else if (watch.stakes) {
+    const v = el("div", "mcard");
+    v.appendChild(el("h3", "", "\u{1F56F}\uFE0F The vigil is over"));
+    v.appendChild(el("small", "", "The Traitors have made their choice. The candles can rest now."));
+    box.appendChild(v);
   }
   const c = el("div", "mcard");
   c.appendChild(el("h3", "", "\u{1F319} The night watch"));
-  if (!watch.whispered || watchEditing) {
-    c.appendChild(el("p", "", "Everyone in the castle keeps the night watch, so nobody can tell who is busy on their phone. Whisper who you suspect, and why. Your name is never attached: in the morning the Hall hears the castle's suspicions, but not who said what."));
+  if (vigilOn) {
+    c.appendChild(el("p", "", myRole === "traitor"
+      ? "When you have made your choice, come back here to leave a whisper or end your day, just like everyone else."
+      : "When the Traitors have chosen, you can leave a whisper about who you suspect, or simply end your day."));
+  } else if (watchEditing || (!watch.whispered && !watch.ended && watchMode === "whisper")) {
+    c.appendChild(el("p", "", "Whisper who you suspect, and why. Your name is never attached: in the morning the Hall hears the castle's suspicions, but not who said what."));
     if (!watchPick && watch.suspect) watchPick = watch.suspect;
     const picks = el("div", "mpicks");
     Object.values(players).filter(p => p.alive && p.id !== me.id)
@@ -4479,33 +4598,61 @@ function renderWatch() {
     ta.id = "w-note"; ta.maxLength = 200; ta.placeholder = "Why do you suspect them? (a few words)";
     ta.value = keep !== null ? keep : (watch.note || "");
     c.appendChild(ta);
-    const b = el("button", "", watchSending ? "Whispering…" : "Send my whisper");
+    const b = el("button", "", watchSending ? "Whispering\u2026" : "Send my whisper");
     b.disabled = watchSending;
     b.onclick = sendWhisper;
     c.appendChild(b);
+    const back = el("button", "ghost", "Back");
+    back.onclick = () => { watchMode = null; watchEditing = false; renderWatch(); };
+    c.appendChild(back);
     if (hadFocus) setTimeout(() => ta.focus(), 0);
-  } else {
-    c.appendChild(el("p", "wsealed", "Your whisper is sealed: you suspect " + nameOf(watch.suspect) + ". “" + watch.note + "”"));
+  } else if (watch.whispered) {
+    c.appendChild(el("p", "wsealed", "Your whisper is sealed: you suspect " + nameOf(watch.suspect) + ". \u201C" + watch.note + "\u201D"));
+    c.appendChild(el("p", "", "Your day is over. Sleep well: the host will bring the dawn."));
     const ch = el("button", "ghost", "Change my whisper");
     ch.onclick = () => { watchEditing = true; watchPick = watch.suspect; renderWatch(); };
     c.appendChild(ch);
+  } else if (watch.ended) {
+    c.appendChild(el("p", "", "You have ended your day. Sleep well: the host will bring the dawn."));
+    const ch = el("button", "ghost", "Leave a whisper after all");
+    ch.onclick = () => { watchMode = "whisper"; watchPick = null; renderWatch(); };
+    c.appendChild(ch);
+  } else {
+    c.appendChild(el("p", "", "Before you sleep: leave a whisper about who you suspect, or simply end your day."));
+    const row = el("div", "roombtns");
+    const w = el("button", "", "\u{1F56F}\uFE0F Leave a whisper");
+    w.onclick = () => { watchMode = "whisper"; renderWatch(); };
+    const e = el("button", "ghost", watchSending ? "Ending\u2026" : "\u{1F319} End my day");
+    e.disabled = watchSending;
+    e.onclick = endMyDay;
+    row.appendChild(w); row.appendChild(e);
+    c.appendChild(row);
   }
   box.appendChild(c);
 
-
-  if (myRole === "traitor") {
+  if (myRole === "traitor" && vigilOn) {
     const tr = rooms.find(r => r.kind === "traitors");
     if (tr) {
       const t = el("div", "mcard");
       const b = el("button", "", "\u{1F5E1} Go to the Traitors’ Room");
       b.onclick = () => openRoom(tr.id);
       t.appendChild(b);
-      t.appendChild(el("small", "", "Only you can see this. While the Faithful tend their candles, you choose tonight\u2019s victim. Send a whisper as well, so you look like everyone else."));
+      t.appendChild(el("small", "", "Only you can see this. While the Faithful tend their candles, you choose tonight\u2019s victim."));
       box.appendChild(t);
     }
   }
 }
 
+let watchMode = null;
+async function endMyDay() {
+  watchSending = true; renderWatch();
+  const { error } = await db.rpc("end_my_day", { p_game: game.id });
+  watchSending = false;
+  if (error) { alert(error.message); renderWatch(); return; }
+  watchMode = null;
+  await loadWatch(false);
+  renderWatch();
+}
 async function sendWhisper() {
   const note = ($("w-note") ? $("w-note").value : "").trim();
   if (!watchPick) return alert("Choose who you suspect first.");
@@ -4514,7 +4661,7 @@ async function sendWhisper() {
   const { error } = await db.rpc("whisper", { p_game: game.id, p_suspect: watchPick, p_note: note });
   watchSending = false;
   if (error) { alert(error.message); renderWatch(); return; }
-  watchEditing = false;
+  watchEditing = false; watchMode = null;
   await loadWatch(false);
   renderWatch();
   loadStageStatus();
@@ -4659,7 +4806,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-c";
+const APP_BUILD = "2026-12-06-d";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
@@ -4729,7 +4876,7 @@ function helpNow() {
       ["Tap one of the face-down cards to take it.", "All are hearts but one. Whoever draws the dagger is assassinated."], [["\u{1F0CF} Draw a card", openEnd]]);
   if (rtActive()) {
     const r = rt.status;
-    if (r === "gathering") return H("The round table is gathering", "Everyone is taking their seat.", ["Open the Round Table and take your seat.", "When everyone is seated, the discussion begins."], [["⚖ Go to the Round Table", openRT]]);
+    if (r === "gathering") return H("The round table is gathering", "Everyone is taking their seat.", ["Press Sit down at the table.", "When everyone is seated, the discussion begins."], [["⚖ Go to the Round Table", openRT]]);
     if (r === "discussion") return H("Round table: talk it out", "This is your chance to accuse, defend and persuade.",
         ["Say who you suspect and why.", "Listen for anyone dodging questions or changing their story.", traitor ? "Blend in. Nudge suspicion towards a Faithful, but do not push too hard." : "Look for who voted strangely, and who is protecting whom."],
         [["⚖ Go to the Round Table", openRT]]);
@@ -4742,13 +4889,14 @@ function helpNow() {
     return H("The banished speak", "Watch the coin reveal whether they were Faithful or a Traitor.", [], [["⚖ Watch", openRT]]);
   }
   if (phasesOn() && game.phase === "night") {
-    if (traitor) return H("Night: choose your victim", "You and the other Traitors must agree on tonight's victim.",
-        ["Go to the Traitors' Room.", "Talk it over and pick the same name as the other Traitors.", "If you do not agree in time, fate chooses for you.", "Send a night-watch whisper too, so you look like everyone else."],
+    if (traitor && watch && watch.stakes && !watch.chosen) return H("Night: choose your victim", "You and the other Traitors must agree on tonight's victim.",
+        ["Go to the Traitors' Room.", "Talk it over and pick the same name as the other Traitors.", "If you do not agree in time, fate chooses for you.", "Then come down to the Night watch to leave a whisper or end your day, like everyone else."],
         [["\u{1F5E1} Go to the Traitors’ Room", () => { const tr = rooms.find(x => x.kind === "traitors"); if (tr) openRoom(tr.id); }], ["\u{1F319} Night watch", openWatch]],
         "The shield holder cannot be murdered tonight.");
-    return H("Night: keep watch", watch && watch.stakes ? "While the Traitors choose, keep your candles burning and whisper who you suspect." : "The castle sleeps. Whisper who you suspect.",
-      (watch && watch.stakes ? ["Tap any candle that burns low to bring it back to full.", "If a single candle goes out, your vigil is over.", "If every Faithful's vigil fails, half the gold is lost."] : [])
-        .concat(["Send your whisper: name who you suspect and say why. Your name is never attached."]), [["\u{1F319} Go to the Night watch", openWatch]]);
+    if (watch && watch.stakes && !watch.chosen) return H("Night: keep watch", "While the Traitors choose, keep your candles burning.",
+      ["Tap any candle that burns low to bring it back to full.", "If a single candle goes out, your vigil is over.", "If every Faithful's vigil fails, half the gold is lost.", "When the Traitors have chosen, you can leave a whisper or end your day."], [["\u{1F319} Go to the Night watch", openWatch]]);
+    return H("Night: end your day", watch && (watch.whispered || watch.ended) ? "Your day is over. The host will bring the dawn." : "Before you sleep, leave a whisper or end your day.",
+      ["Leave a whisper: name who you suspect and say why. Your name is never attached.", "Or simply end your day."], [["\u{1F319} Go to the Night watch", openWatch]]);
   }
   if (phasesOn() && game.phase === "dawn") return H("Dawn", "The castle sleeps. Take a break.", [hostLed() ? "The host will bring the morning when everyone is ready." : "The morning letters arrive soon."], []);
   if (mission && mission.status === "open" && myTask && !myTask.answered_at) return H("Play the mission", "Today's mission is under way and you have not finished yet.",
