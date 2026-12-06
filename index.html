@@ -8,6 +8,11 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0b1a12">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Cloak &amp; Lantern">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
   :root { --bg:#0b1a12; --panel:#12261a; --gold:#d9a441; --cream:#f1e6c8; --ink:#2a2118; }
@@ -343,6 +348,12 @@
   @keyframes hgpulse { 50% { opacity:.55; } }
   #rtbar .hourglass + button { align-self:flex-start; }
   /* Choosing how the game runs */
+  .installcard { position:relative; border-color:#e8c26a; box-shadow:0 0 18px rgba(217,164,65,.25); }
+  .installcard h2 { padding-right:28px; }
+  .installcard p { margin:0; line-height:1.4; }
+  .installcard ol { margin:0; padding-left:1.4em; display:flex; flex-direction:column; gap:6px; line-height:1.35; }
+  .installcard .ix { position:absolute; top:6px; right:6px; min-height:0; padding:2px 10px; background:transparent; border:none; color:var(--gold); font-size:1.4em; }
+  .shareic { display:inline-block; width:1.1em; height:1.2em; vertical-align:-.2em; }
   .modeslide { position:relative; display:flex; border:1px solid var(--gold); border-radius:24px; padding:3px; background:#0b1a12; }
   .modeslide label { flex:1; position:relative; z-index:1; text-align:center; cursor:pointer; padding:8px 4px; border-radius:20px; color:var(--cream); transition:color .25s; }
   .modeslide input { position:absolute; opacity:0; pointer-events:none; }
@@ -614,6 +625,13 @@
     <p class="tagline">Trust no one by candlelight.</p>
     <button class="howbtn" onclick="openHowTo()">&#9654; How to play <small>(about 3 minutes)</small></button>
     <a class="tvlink" href="tv.html">&#128250; Show a game on a TV</a>
+  </div>
+  <div class="card installcard" id="installcard" style="display:none">
+    <button type="button" class="ix" aria-label="Hide" onclick="hideInstall()">&times;</button>
+    <h2>Put the castle on your phone</h2>
+    <p id="install-why">Add Cloak and Lantern to your Home Screen. It opens full screen like an app, and it can tell you when the round table gathers or a letter arrives, even when your phone is locked.</p>
+    <ol id="install-steps"></ol>
+    <small>Do this before you join a game: the Home Screen app keeps its own sign-in, separate from Safari.</small>
   </div>
   <div id="err"></div>
   <div id="hosted" style="display:contents"></div>
@@ -932,6 +950,71 @@ $("theme").addEventListener("pause", updateMusicBtn);
 function openDrawer() { if (navLocked()) return; $("side").classList.add("open"); $("scrim").classList.add("on"); }
 function closeDrawer() { $("side").classList.remove("open"); $("scrim").classList.remove("on"); }
 
+/* ---------- The installed app ---------- */
+function isStandalone() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true; }
+function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+function hideInstall() { try { localStorage.setItem("cl_install_hide", String(Date.now())); } catch (e) {} $("installcard").style.display = "none"; }
+function showInstall() {
+  const card = $("installcard"); if (!card) return;
+  let hidden = 0; try { hidden = +localStorage.getItem("cl_install_hide") || 0; } catch (e) {}
+  // already installed: offer the notifications, once
+  if (isStandalone()) {
+    if (pushSupported() && Notification.permission === "default" && Date.now() - hidden > 7 * 864e5) {
+      card.querySelector("h2").textContent = "Never miss the round table";
+      $("install-why").textContent = "Turn on notifications and the castle will tell you when a letter arrives, the mission begins or the round table gathers, even when your phone is locked.";
+      const steps = $("install-steps"); steps.innerHTML = "";
+      const b = el("button", "", "\u{1F514} Turn on notifications");
+      b.onclick = async () => { await toggleNotify(); showInstall(); };
+      steps.replaceWith(b); b.id = "install-steps";
+      const sm = card.querySelector("small"); if (sm) sm.remove();
+      card.style.display = "flex";
+    } else card.style.display = "none";
+    return;
+  }
+  if (Date.now() - hidden < 7 * 864e5) { card.style.display = "none"; return; }
+  const steps = $("install-steps"); steps.innerHTML = "";
+  const share = "<svg class='shareic' viewBox='0 0 20 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M10 15V2M5 7l5-5 5 5'/><path d='M4 11H2v11h16V11h-2'/></svg>";
+  const list = isIOS()
+    ? ["Open this page in <b>Safari</b>.", "Tap the <b>Share</b> button " + share + " (at the bottom, or behind the ••• menu).", "Choose <b>Add to Home Screen</b>, then <b>Add</b>.", "Open <b>Cloak &amp; Lantern</b> from your Home Screen, and tap <b>Turn on notifications</b>."]
+    : /Android/.test(navigator.userAgent)
+      ? ["Tap the browser menu (⋮).", "Choose <b>Install app</b> or <b>Add to Home screen</b>.", "Open <b>Cloak &amp; Lantern</b> from your Home Screen, and tap <b>Turn on notifications</b>."]
+      : null;
+  if (!list) { card.style.display = "none"; return; }
+  list.forEach(x => { const li = el("li"); li.innerHTML = x; steps.appendChild(li); });
+  card.style.display = "flex";
+}
+setTimeout(showInstall, 0);
+
+// push: the castle can reach a locked phone (installed app on iPhone; any browser on Android and computers)
+const VAPID_PUBLIC = "BCutnNoQOfVl83eeFZB-VOjH4aUhk5jloLj9PH8-gzGCaeAzpzI3-MRdGQLhLtvleN4x0LpkieB-ixcKJQjhkO4";
+function pushSupported() { return "serviceWorker" in navigator && "PushManager" in window && notifySupported(); }
+function b64u(s) { const p = "=".repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+let pushOn = false;
+async function pushSubscribe() {
+  if (!pushSupported() || !db || Notification.permission !== "granted") return false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+    const j = sub.toJSON();
+    const { error } = await db.rpc("save_push_sub", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    pushOn = !error;
+    return pushOn;
+  } catch (e) { pushOn = false; return false; }
+}
+async function pushUnsubscribe() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) { await db.rpc("remove_push_sub", { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+  } catch (e) {}
+  pushOn = false;
+}
+// the castle only pushes to phones that are not looking at the game
+function sayAway(away) { if (game && userId && !hostOnly && ["lobby", "active"].includes(game.status)) db.rpc("set_away", { p_game: game.id, p_away: away }).then(() => {}, () => {}); }
+document.addEventListener("visibilitychange", () => sayAway(document.hidden));
+window.addEventListener("pagehide", () => sayAway(true));
+
 /* ---------- Notifications ---------- */
 function notifySupported() { return "Notification" in window; }
 function notifyOn() {
@@ -944,11 +1027,14 @@ function updateNotifyUI() {
 }
 async function toggleNotify() {
   if (!notifySupported()) {
-    alert("This browser can't show notifications here. On an iPhone, open the game in Safari, tap Share, choose Add to Home Screen, then open it from the Home Screen.");
+    alert(isIOS() && !isStandalone()
+      ? "On an iPhone, notifications only work from the Home Screen app. In Safari, tap Share, choose Add to Home Screen, then open Cloak & Lantern from your Home Screen and turn notifications on there."
+      : "This browser can't show notifications here.");
     return;
   }
   if (notifyOn()) {
     try { localStorage.setItem("cl_notify", "0"); } catch (e) {}
+    pushUnsubscribe();
     updateNotifyUI();
     return;
   }
@@ -961,6 +1047,7 @@ async function toggleNotify() {
   try { localStorage.setItem("cl_notify", "1"); } catch (e) {}
   ping();
   updateNotifyUI();
+  pushSubscribe();
 }
 function unlockAudio() {
   try {
@@ -1007,6 +1094,7 @@ function toastGo() {
 const DIRECTED = ["letter", "letters", "mission", "rt", "night", "watch", "end"];
 function alertUser(title, body, tag) {
   if (DIRECTED.includes(tag) && !document.hidden) return;      // the screen changes by itself: no banner needed
+  if (pushOn && document.hidden && (DIRECTED.includes(tag) || tag === "start")) return;   // the castle pushes these itself
   if (chatStarted && !document.hidden) showToast(title, body, tag);
   if (!notifyOn()) return;
   ping();
@@ -1484,6 +1572,7 @@ function updateHostUI() {
 
 async function enterGame(p) {
   me = p;
+  if (notifyOn()) setTimeout(pushSubscribe, 1500);          // keep this phone's push address up to date
   hostOnly = false;
   const { data: g } = await db.from("games").select("*").eq("id", p.game_id).single();
   game = g;
@@ -4855,7 +4944,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-h";
+const APP_BUILD = "2026-12-06-i";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
