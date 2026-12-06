@@ -276,6 +276,8 @@
   ol.pleas li.done { opacity:.6; }
   .mcard.banished { border-color:#a0283a; box-shadow:0 0 18px rgba(160,40,58,.35); }
   .finalcard { align-items:center; text-align:center; }
+  .bigq { font-size:9em; line-height:1; font-weight:bold; color:var(--gold); text-shadow:0 0 30px rgba(240,200,90,.6); margin:6px 0; animation:qpulse 2.4s ease-in-out infinite; }
+  @keyframes qpulse { 50% { text-shadow:0 0 50px rgba(240,200,90,.95); transform:scale(1.05); } }
   .fwquote { margin:0; font-style:italic; font-size:1.1em; line-height:1.5; overflow-wrap:anywhere; }
   .fwquote::before { content:"\201c"; } .fwquote::after { content:"\201d"; }
   .roleline { font-size:1.4em; }
@@ -1640,7 +1642,7 @@ function onGameUpdate(g) {
   if (phaseChanged) { setTimeout(loadNight, 800); setTimeout(loadForecast, 1200); setTimeout(loadStageStatus, 900); }
   const finaleChanged = !!game && (game.finale_status !== g.finale_status || game.finale_round !== g.finale_round || game.status !== g.status);
   if (finaleChanged && chatStarted && !hostOnly) {
-    if (g.status === "finished" && game.status !== "finished") alertUser("The game is over", "Open the Finale to see who was who.", "start");
+    if (g.status === "finished" && game.status !== "finished") { if (document.hidden) alertUser("The game is over", "Open the Finale to see who was who.", "start"); setTimeout(() => callTo("end"), 1500); }
     else if (g.finale_status === "voting" && game.finale_status !== "voting" && me && me.alive) alertUser("The end game: light your sconce", "Go to the End game.", "end");
     else if (g.finale_status === "cards" && game.finale_status !== "cards" && me && me.alive) alertUser("Stalemate: draw a card", "Go to the End game.", "end");
     setTimeout(() => loadFinale(true), 600);
@@ -1729,8 +1731,8 @@ async function loadRooms() {
     const fin = game.status === "finished";
     const eNew = !fin && me && me.alive && ((game.finale_status === "voting" && !(finale && finale.mine)) || (game.finale_status === "cards" && !(finale && (finale.cards || []).some(k => k.mine))));
     const eb = document.createElement("button");
-    eb.className = "room" + (viewingEnd ? " sel" : "") + (eNew || (fin && !finaleSeen()) ? " new" : "");
-    eb.textContent = fin ? "\u{1F3C6} The Finale" : "⚖️ End game" + (eNew ? " (choose)" : "");
+    eb.className = "room" + (viewingEnd ? " sel" : "");              // no flashing: the end game and the Finale open by themselves
+    eb.textContent = fin ? "\u{1F3C6} The Finale" : "⚖️ End game";
     eb.onclick = openEnd;
     box.appendChild(eb);
   }
@@ -1763,8 +1765,7 @@ async function loadRooms() {
     box.appendChild(b);
   });
   const otherUnread = [...unread].some(id => !rtR || id !== rtR.id);
-  const any = otherUnread || mNew || rNew || !!(shieldInfo && shieldInfo.choose) || (watchOpen() && !watch.whispered && !watch.ended) ||
-    (endTabOpen() && game.status === "active" && game.finale_status === "voting" && !!me && me.alive && !(finale && finale.mine));
+  const any = otherUnread || mNew || rNew || !!(shieldInfo && shieldInfo.choose) || (watchOpen() && !watch.whispered && !watch.ended);
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
   updatePeopleBtn();
@@ -2917,6 +2918,16 @@ function drawRT() {
       box.appendChild(el("div", "mcard", "Not a single vote was locked in, so nobody was banished."));
     } else {
       const c = el("div", "mcard finalcard");
+      if (rt.banished_role === "Hidden") {
+        // an anonymous banishment: no last words, and no coin, just the question nobody can answer yet
+        c.appendChild(el("h3", "", nameOf(rt.banished) + " has been banished"));
+        c.appendChild(el("div", "bigq", "?"));
+        c.appendChild(el("div", "roleline", "Their secret goes with them."));
+        c.appendChild(el("small", "", "With five or fewer left, the banished leave without a word and take their role to the grave. Faithful or Traitor? Nobody will know until the end."));
+        if (rt.status === "done") c.appendChild(el("small", "", nameOf(rt.banished) + " has left the castle."));
+        box.appendChild(c);
+        return;
+      }
       c.appendChild(el("h3", "", nameOf(rt.banished) + "’s final words"));
       // their words always end "I am a…", and the coin answers it
       const words = (rt.final_words || "").trim();
@@ -4844,7 +4855,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-g";
+const APP_BUILD = "2026-12-06-h";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });

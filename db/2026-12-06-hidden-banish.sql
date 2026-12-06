@@ -1,0 +1,2 @@
+-- hidden_banishment_no_words: with 5 or fewer left a banishment skips final words and goes straight to the hidden reveal;
+-- no speech is posted for the banished player.

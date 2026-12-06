@@ -138,6 +138,8 @@
   .tvcard img { height:17vh; width:17vh; object-fit:cover; border-radius:1.4vh; border:.3vh solid #b8913a; }
   .tvcard.taken img { opacity:.55; }
   .tvcard.dagger img { opacity:1; border-color:#ff6b5a; box-shadow:0 0 3vh rgba(255,80,60,.9); }
+  .bigq { font-size:30vh; line-height:1; font-weight:bold; color:var(--gold, #d9a441); text-shadow:0 0 6vh rgba(240,200,90,.6); animation:qpulse 2.4s ease-in-out infinite; }
+  @keyframes qpulse { 50% { text-shadow:0 0 10vh rgba(240,200,90,.95); transform:scale(1.05); } }
   .winemb { height:24vh; border-radius:50%; filter:drop-shadow(0 0 4vh rgba(255,200,110,.5)); }
   h2.twin { color:var(--red); }
   #tvcredits { position:fixed; inset:0; z-index:30; display:none; overflow:hidden; background:#050806; }
@@ -505,6 +507,11 @@ function drawSpot(sc) {
         add("h2", "", "Banished");
         add("div", "big", r.banished);
         add("div", "sub", "The castle has spoken. " + r.banished + " is preparing their final words…");
+      } else if (r.status === "final" && r.role === "Hidden") {
+        add("h2", "", "Banished");
+        add("div", "big", r.banished);
+        add("div", "bigq", "?");
+        add("div", "sub", "They leave without a word. Faithful or Traitor? Nobody will know until the end.");
       } else if (r.status === "final") {
         add("h2", "", r.banished + "’s final words");
         add("div", "quote", "“" + (r.final_words ? r.final_words + " " : "") + "I am a…”");
@@ -523,8 +530,8 @@ function drawSpot(sc) {
     case "rtdone": {
       if (r.banished && r.role === "Hidden") {
         add("h2", "", "Banished");
-        const im = add("img", "glowimg"); im.src = "banished.webp"; im.style.borderRadius = "50%";
         add("div", "big", r.banished);
+        add("div", "bigq", "?");
         add("div", "sub", "Their role stays secret until the end.");
       } else if (r.banished) {
         const tr = r.role === "Traitor";
@@ -754,7 +761,7 @@ function tvCredits(f) {
   roll.addEventListener("animationend", () => setTimeout(() => { ov.classList.remove("on"); try { a.pause(); } catch (e) {} }, 3000), { once: true });
 }
 // the TV reloads itself when a newer version of the page is published
-const APP_BUILD = "2026-12-06-g";
+const APP_BUILD = "2026-12-06-h";
 setInterval(async () => {
   try { const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }); const v = (await r.text()).trim();
         if (r.ok && v && v !== APP_BUILD) location.reload(); } catch (e) {}
