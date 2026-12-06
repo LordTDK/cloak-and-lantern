@@ -411,7 +411,7 @@
   .fcard img { width:100%; max-width:120px; aspect-ratio:1; object-fit:cover; border-radius:10px; border:2px solid #b8913a; transition:transform .5s; }
   .fcard.taken:not(.up) img { opacity:.25; filter:grayscale(1); }
   .fcard.taken.mine:not(.up) img, .fcard.mine img { box-shadow:0 0 14px rgba(240,200,90,.9); opacity:1; filter:none; }
-  .fcard.up img { animation:flipin .7s ease; }
+  .fcard.flip img { animation:flipin .7s ease; }
   .fcard.up.dagger img { border-color:#ff6b5a; box-shadow:0 0 18px rgba(255,80,60,.9); }
   @keyframes flipin { from { transform:rotateY(90deg); } }
   .finale { text-align:center; }
@@ -4374,6 +4374,7 @@ function openEnd() {
 }
 
 let endPick = null, endReason = "", endMode = null, litSeen = {};
+const flippedCards = new Set();
 function renderEnd() {
   const box = $("endgame");
   const oldR = $("end-reason"); if (oldR) endReason = oldR.value;
@@ -4453,12 +4454,15 @@ function renderEnd() {
     const b = el("button", "", "Go to the round table"); b.onclick = openRT; box.appendChild(b);
   }
 
-  // the stalemate: face-down cards
+  // the stalemate: face-down cards (flippedCards: which have already turned over)
   if (st === "cards" || st === "cards_done") {
     const grid = el("div", "cardrow");
     const iHave = (finale.cards || []).some(k => k.mine);
     (finale.cards || []).forEach(k => {
-      const cell = el("div", "fcard" + (k.taken ? " taken" : "") + (k.mine ? " mine" : "") + (k.card ? " up " + k.card : ""));
+      // each card turns over once, when every card has been drawn; later redraws show it already face up
+      const fk = finale.round + "-" + k.slot, first = !!k.card && !flippedCards.has(fk);
+      if (k.card) flippedCards.add(fk);
+      const cell = el("div", "fcard" + (k.taken ? " taken" : "") + (k.mine ? " mine" : "") + (k.card ? " up " + k.card : "") + (first ? " flip" : ""));
       const im = el("img");
       im.src = k.card ? (k.card === "dagger" ? "mem-dagger.webp" : "letter-heart.webp") : "mem-back.webp"; im.alt = "";
       cell.appendChild(im);
@@ -4944,7 +4948,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-i";
+const APP_BUILD = "2026-12-06-j";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
