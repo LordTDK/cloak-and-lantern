@@ -1,0 +1,2 @@
+-- recruit_offer_5min: in host-led games an offer of the cloak not answered within 5 minutes counts as a refusal
+-- (the letter says so; expiry runs every minute in advance_all_clocks).
