@@ -578,6 +578,7 @@
   .cby { font-size:2em; color:var(--gold); margin:8px 0 60px; }
   .cend { font-style:italic; opacity:.85; margin-bottom:40px; }
   .cclose { position:absolute; right:12px; top:calc(12px + env(safe-area-inset-top)); z-index:2; }
+  #psbar.psdone { background:#3d0d0d; color:#ffd2c8; animation:blink 1.6s ease-in-out infinite; }
 </style>
 </head>
 <body>
@@ -1778,6 +1779,7 @@ function subscribe() {
       if (m.player_id && !players[m.player_id]) await loadPlayers();
       if (!rooms.find(r => r.id === m.room_id)) await loadRooms();
       const comings = m.is_system && / (entered|left) .+\.$/.test(String(m.body || ""));
+      if (m.is_system && myRole === "traitor" && (rooms.find(x => x.id === m.room_id) || {}).kind === "traitors") setTimeout(loadPlainSight, 300);
       if (m.room_id === current) addMessage(m);
       else if (!m.is_system && !(() => { const hr = roomById(m.room_id); return hr && hr.kind === "hall" && hr.place && castle && castle.open && me && me.location !== hr.id; })()) { unread.add(m.room_id); loadRooms(); }     // the host's posts never flag: the call bar says what to do
       const mine = me && m.player_id === me.id;
@@ -4038,19 +4040,25 @@ let plainInfo = null;
 async function loadPlainSight() {
   if (!game || hostOnly || myRole !== "traitor" || !me || !me.alive) { plainInfo = null; drawPlainBar(); return; }
   const { data } = await db.rpc("my_plain_sight", { p_game: game.id });
+  const wasDone = plainInfo && plainInfo.status === "done";
   plainInfo = data || null;
+  if (plainInfo && plainInfo.now) plainInfo.skew = new Date(plainInfo.now).getTime() - Date.now();
+  if (plainInfo && plainInfo.status === "done" && !wasDone && navigator.vibrate) { try { navigator.vibrate([0, 200, 100, 200]); } catch (e) {} }
   drawPlainBar();
 }
 setInterval(() => { if (myRole === "traitor") loadPlainSight(); }, 12000);
+setInterval(() => { if (plainInfo && plainInfo.status === "done") drawPlainBar(); }, 1000);
 function drawPlainBar() {
   const bar = $("psbar"); if (!bar) return;
   if (!plainInfo || !chatStarted) { bar.style.display = "none"; return; }
   bar.style.display = "block";
+  const left = plainInfo.status === "done" && plainInfo.reveal_at ? Math.max(0, Math.ceil((new Date(plainInfo.reveal_at).getTime() - Date.now() - (plainInfo.skew || 0)) / 1000)) : 0;
+  bar.classList.toggle("psdone", plainInfo.status === "done");
   bar.textContent = plainInfo.status === "done"
-    ? "\u{1F5E1} Done: " + plainInfo.victim + " said the word"
+    ? "\u{1F5E1} Done: " + plainInfo.victim + " said the word. " + (left > 0 ? "The scream in " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "Any moment now\u2026")
     : "\u{1F5E1} Your word: " + plainInfo.keyword.toUpperCase() + "  \u24D8";
   bar.onclick = () => alert(plainInfo.status === "done"
-    ? plainInfo.victim + " said the word. They will fall when the day moves on, and tonight you rest."
+    ? plainInfo.victim + " said the word in front of you. In two minutes everyone will hear the scream and learn they were murdered in plain sight. Until then, act as if nothing has happened. Tonight you rest."
     : "Murder in plain sight: get one of the Faithful to say \u201C" + plainInfo.keyword.toUpperCase() + "\u201D in a room where you are with them, before the round table gathers.");
 }
 // the moment of revelation, on every screen
@@ -4634,7 +4642,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-05-y";
+const APP_BUILD = "2026-12-06-a";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });

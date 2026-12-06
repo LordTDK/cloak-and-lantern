@@ -1,0 +1,4 @@
+-- Murder in plain sight now lands two minutes after the word is said.
+-- _after_message_plain: the Traitors' Room is told at once ("In two minutes the castle will hear the scream").
+-- _plain_sight_reveal: only once achieved_at is two minutes old; _tick_all_roundtables checks every 5 s.
+-- my_plain_sight: + reveal_at, now (for the Traitors' countdown). _host_ready waits while a reveal is pending.
