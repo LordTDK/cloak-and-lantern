@@ -1708,8 +1708,8 @@ async function loadRooms() {
   const box = $("rooms");
   box.innerHTML = "";
   const lb = document.createElement("button");
-  lb.className = "room" + (viewingLetters ? " sel" : "") + (lettersUnread ? " new" : "");
-  lb.textContent = "\u2709 Letters" + (lettersUnread ? " (" + lettersUnread + ")" : "");
+  lb.className = "room" + (viewingLetters ? " sel" : "");          // no red dot: a new letter takes the player straight to it
+  lb.textContent = "\u2709 Letters";
   lb.onclick = openLetters;
   box.appendChild(lb);
   if (rooms.some(r => r.kind === "place")) {
@@ -1755,13 +1755,15 @@ async function loadRooms() {
   box.appendChild(rb);
   rooms.filter(r => r.kind !== "roundtable").forEach(r => {
     const b = document.createElement("button");
-    b.className = "room" + (r.id === current ? " sel" : "") + (unread.has(r.id) ? " new" : "");
+    const quiet = r.kind === "hall" || !!r.place;                     // the Hall and the castle's rooms never get a red dot
+    if (quiet) unread.delete(r.id);
+    b.className = "room" + (r.id === current ? " sel" : "") + (!quiet && unread.has(r.id) ? " new" : "");
     b.textContent = roomLabel(r) + (r.place && me && me.location === r.id ? " \u00b7 you are here" : "");
     b.onclick = () => openRoom(r.id);
     box.appendChild(b);
   });
   const otherUnread = [...unread].some(id => !rtR || id !== rtR.id);
-  const any = otherUnread || lettersUnread > 0 || mNew || rNew || !!(shieldInfo && shieldInfo.choose) || (watchOpen() && !watch.whispered && !watch.ended) ||
+  const any = otherUnread || mNew || rNew || !!(shieldInfo && shieldInfo.choose) || (watchOpen() && !watch.whispered && !watch.ended) ||
     (endTabOpen() && game.status === "active" && game.finale_status === "voting" && !!me && me.alive && !(finale && finale.mine));
   $("menudot").style.display = any ? "block" : "none";
   $("menu").classList.toggle("new", any);
@@ -1832,7 +1834,7 @@ function subscribe() {
         const roomName = r ? roomLabel(r) : "a room";
         const who = m.is_system ? "The Host" : (players[m.player_id] ? players[m.player_id].display_name : "Someone");
         const quietHall = r && r.kind === "hall" && !m.is_system && !document.hidden;   // the Hall is busy: its chatter gets a red dot, not a banner
-        if (!m.is_system) alertUser("New message in " + roomName, "Open Cloak and Lantern to read it.", m.room_id);
+        if (!m.is_system && !(r && (r.kind === "hall" || r.place))) alertUser("New message in " + roomName, "Open Cloak and Lantern to read it.", m.room_id);
       }
     })
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "games" }, p => {
@@ -4842,7 +4844,7 @@ async function makeRoom() {
 start();
 
 /* ---------- Updates: phones keep old copies of the page, so check for a newer one ---------- */
-const APP_BUILD = "2026-12-06-f";
+const APP_BUILD = "2026-12-06-g";
 async function checkUpdate() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" });
